@@ -33,17 +33,10 @@ export function Header() {
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <div className="relative">
-                <img src={logoImg} alt="Vitals-Vision AI" className="w-10 h-10 object-contain" />
+                <img src={logoImg} alt="Vitals-Vision AI" className="w-14 h-14 object-contain" />
                 <div className="absolute -top-1 -right-1 w-3 h-3 bg-success rounded-full border-2 border-card animate-status-pulse" />
               </div>
-              <div>
-                <h1 className="text-xl font-bold font-formal text-primary">
-                  Vitals-Vision AI
-                </h1>
-                <p className="text-xs text-muted-foreground">
-                  Healthcare Monitoring Dashboard
-                </p>
-              </div>
+              
             </div>
 
             <nav className="hidden md:flex items-center gap-1 ml-4">
