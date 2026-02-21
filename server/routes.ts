@@ -59,7 +59,7 @@ router.patch('/api/alerts/:id/resolve', async (req: Request, res: Response) => {
 
 router.get('/api/notification-preferences', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = (req as any).user?.claims?.sub;
     if (!userId) {
       res.status(401).json({ error: 'Authentication required' });
       return;
@@ -78,7 +78,7 @@ const phoneRegex = /^\+?[1-9]\d{6,14}$/;
 
 router.post('/api/notification-preferences', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = (req as any).user?.claims?.sub;
     if (!userId) {
       res.status(401).json({ error: 'Authentication required' });
       return;

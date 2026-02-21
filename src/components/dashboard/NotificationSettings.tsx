@@ -27,12 +27,14 @@ export function NotificationSettings() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/api/notification-preferences')
       .then(res => {
-        if (res.ok) return res.json();
-        throw new Error('Failed');
+        if (res.status === 401) throw new Error('Please sign in to manage notification preferences');
+        if (!res.ok) throw new Error('Failed to load preferences');
+        return res.json();
       })
       .then(data => {
         setPrefs({
@@ -43,25 +45,35 @@ export function NotificationSettings() {
           alertTypes: data.alertTypes || 'all',
           minSeverity: data.minSeverity || 'high',
         });
+        setError(null);
       })
-      .catch(() => {})
+      .catch((err) => { setError(err.message); })
       .finally(() => setLoading(false));
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
     setSaved(false);
+    setError(null);
     try {
       const res = await fetch('/api/notification-preferences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(prefs),
       });
-      if (res.ok) {
-        setSaved(true);
-        setTimeout(() => setSaved(false), 3000);
+      if (res.status === 401) {
+        setError('Please sign in to save notification preferences');
+        return;
       }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Failed to save preferences');
+        return;
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
     } catch {
+      setError('Network error — please try again');
     } finally {
       setSaving(false);
     }
@@ -89,6 +101,12 @@ export function NotificationSettings() {
         <p className="text-xs text-muted-foreground">
           Get notified via email and SMS when critical alerts are detected. Notifications are sent automatically when AI detects an event matching your preferences.
         </p>
+
+        {error && (
+          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+            {error}
+          </div>
+        )}
 
         <div className="space-y-3">
           <div className="flex items-center gap-3">

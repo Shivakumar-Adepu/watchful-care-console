@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils';
 import { useAlertWebSocket, type EmergencyAlert } from '@/hooks/useAlertWebSocket';
 import { useRemotePoseDetection } from '@/hooks/useRemotePoseDetection';
+import { useFallAlert } from '@/hooks/useFallAlert';
 import { QRCodePairing } from '@/components/dashboard/QRCodePairing';
 
 function formatTimestamp(date: Date): string {
@@ -56,7 +57,9 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
   const [remoteFeedActive, setRemoteFeedActive] = useState(false);
   const [remoteDeviceId, setRemoteDeviceId] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const lastAlertTimeRef = useRef<number>(0);
   const { alerts, connected, resolveAlert } = useAlertWebSocket();
+  const { triggerFallAlert } = useFallAlert();
 
   const { processFrame, setCanvas, isModelLoaded, isLoading: poseLoading, poseState } = useRemotePoseDetection(remoteFeedActive);
 
@@ -65,6 +68,31 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
       setCanvas(skeletonCanvasRef.current);
     }
   }, [setCanvas]);
+
+  useEffect(() => {
+    if (!remoteFeedActive || !poseState.isFallDetected) return;
+
+    const now = Date.now();
+    const COOLDOWN_MS = 15000;
+    if (now - lastAlertTimeRef.current < COOLDOWN_MS) return;
+    lastAlertTimeRef.current = now;
+
+    triggerFallAlert();
+
+    fetch('/api/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        alertType: 'Fall',
+        confidenceScore: poseState.confidence || 0.92,
+        isHighPriority: true,
+        patientId: 'P-' + Math.floor(1000 + Math.random() * 9000),
+        roomNumber: 'ICU-101',
+        bodyPosition: poseState.bodyPosition || 'lying',
+        detectionSource: 'remote-mediapipe',
+      }),
+    }).catch(() => {});
+  }, [poseState.isFallDetected, remoteFeedActive, poseState.confidence, poseState.bodyPosition, triggerFallAlert]);
 
   useEffect(() => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
