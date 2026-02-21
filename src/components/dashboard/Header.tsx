@@ -33,7 +33,7 @@ export function Header() {
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <div className="relative">
-                <img src={logoImg} alt="Vitals-Vision AI" className="w-14 h-14 object-contain" />
+                <img src={logoImg} alt="Vitals-Vision AI" className="h-32 w-auto object-contain -my-8" />
                 <div className="absolute -top-1 -right-1 w-3 h-3 bg-success rounded-full border-2 border-card animate-status-pulse" />
               </div>
               

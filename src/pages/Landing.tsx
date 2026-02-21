@@ -9,8 +9,7 @@ export default function Landing() {
       <nav className="fixed top-0 w-full z-50 border-b bg-white/80 dark:bg-gray-950/80 backdrop-blur-md">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img src={logoImg} alt="Vitals-Vision AI" className="w-12 h-12 object-contain" />
-            <span className="text-lg font-bold font-formal text-primary">Vitals-Vision AI</span>
+            <img src={logoImg} alt="Vitals-Vision AI" className="h-28 w-auto object-contain -my-6" />
           </div>
           <div className="hidden md:flex items-center gap-6 text-sm text-muted-foreground">
             <a href="#features" className="hover:text-foreground transition-colors">Features</a>
@@ -187,8 +186,7 @@ export default function Landing() {
       <section id="about" className="py-16 px-4 border-t">
         <div className="container mx-auto max-w-4xl text-center">
           <div className="flex items-center justify-center gap-2 mb-3">
-            <img src={logoImg} alt="Vitals-Vision AI" className="w-12 h-12 object-contain" />
-            <span className="text-sm font-bold font-formal text-primary">Vitals-Vision AI</span>
+            <img src={logoImg} alt="Vitals-Vision AI" className="h-24 w-auto object-contain -my-4" />
           </div>
           <p className="text-sm text-muted-foreground font-formal">
             Developed by DRK College of Engineering

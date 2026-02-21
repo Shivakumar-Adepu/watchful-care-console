@@ -61,8 +61,7 @@ const AlertLogPage = () => {
 
         <footer className="mt-8 text-center">
           <div className="flex items-center justify-center gap-2 mb-2">
-            <img src={logoImg} alt="Vitals-Vision AI" className="w-10 h-10 object-contain" />
-            <span className="text-xs font-bold font-formal text-primary">Vitals-Vision AI</span>
+            <img src={logoImg} alt="Vitals-Vision AI" className="h-24 w-auto object-contain -my-4" />
           </div>
           <p className="text-xs text-muted-foreground font-formal">
             Real-Time Emergency Alert Monitoring • Golden Hour Response System
