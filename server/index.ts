@@ -3,14 +3,13 @@ import { createServer } from 'http';
 import { router } from './routes';
 import { setupWebSocket } from './websocket';
 import { setupVite, serveStatic } from './vite';
+import { setupAuth, registerAuthRoutes } from './replit_integrations/auth';
 import { db } from './db';
 import { alerts } from '../shared/schema';
 import { sql } from 'drizzle-orm';
 
 const app = express();
 app.use(express.json());
-
-app.use(router);
 
 const server = createServer(app);
 
@@ -32,7 +31,28 @@ async function initDatabase() {
         detection_source TEXT
       )
     `);
-    console.log('[DB] Alerts table ready');
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS users (
+        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
+        email VARCHAR UNIQUE,
+        first_name VARCHAR,
+        last_name VARCHAR,
+        profile_image_url VARCHAR,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS sessions (
+        sid VARCHAR PRIMARY KEY,
+        sess JSONB NOT NULL,
+        expire TIMESTAMP NOT NULL
+      )
+    `);
+    await db.execute(sql`
+      CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON sessions (expire)
+    `);
+    console.log('[DB] All tables ready (alerts, users, sessions)');
   } catch (error) {
     console.error('[DB] Failed to initialize database:', error);
     process.exit(1);
@@ -41,6 +61,11 @@ async function initDatabase() {
 
 async function start() {
   await initDatabase();
+
+  await setupAuth(app);
+  registerAuthRoutes(app);
+
+  app.use(router);
 
   const isDev = process.env.NODE_ENV !== 'production';
 

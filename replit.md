@@ -17,6 +17,27 @@ The core idea is "Golden Hour" emergency response: detect patient falls and medi
 
 ## Key Features
 
+### User Authentication
+- Replit Auth (OpenID Connect) with Google, GitHub, X, Apple, and email/password login
+- Session management via PostgreSQL-backed session store
+- Protected routes: Dashboard, Alerts, Analytics require login
+- Landing page shown to unauthenticated users
+- User profile display with avatar and logout in header
+
+### Dark Mode
+- Full light/dark theme support with CSS custom properties
+- Toggle button in header with Sun/Moon icons
+- Persisted to localStorage across sessions
+- All components adapt to dark mode via Tailwind's `dark:` variant
+
+### Historical Analytics
+- Analytics page (`/analytics`) with comprehensive alert data visualization
+- Pie chart showing alert type distribution
+- Bar chart showing peak alert hours (24h)
+- Line chart showing alert trends over time by type
+- Summary stats: total alerts, critical count, average confidence, pending count
+- Data sourced from real PostgreSQL database via API
+
 ### Real-Time Fall Detection
 - Uses MediaPipe Pose to extract 33 body landmarks from a live camera feed
 - Multi-criteria fall scoring algorithm evaluating torso angle, shoulder position, hip-shoulder distance, nose position, body height compression, and velocity tracking
@@ -58,12 +79,13 @@ The core idea is "Golden Hour" emergency response: detect patient falls and medi
 
 ## Pages & Routes
 
-| Route | Page | Description |
-|-------|------|-------------|
-| `/` | Dashboard | Main monitoring dashboard with camera feed, vitals chart, alert log, QR code, status cards |
-| `/camera` | Camera | Mobile-optimized camera page for remote fall detection monitoring |
-| `/alerts` | Alert Log | Dedicated emergency alert monitoring with camera feed and alert table |
-| `*` | NotFound | 404 page |
+| Route | Page | Auth Required | Description |
+|-------|------|--------------|-------------|
+| `/` | Landing/Dashboard | No/Yes | Landing page for logged-out users, Dashboard for logged-in users |
+| `/camera` | Camera | No | Mobile-optimized camera page for remote fall detection monitoring |
+| `/alerts` | Alert Log | Yes | Dedicated emergency alert monitoring with camera feed and alert table |
+| `/analytics` | Analytics | Yes | Historical analytics with charts for alert trends, peak hours, distribution |
+| `*` | NotFound | No | 404 page |
 
 ## API Endpoints
 

@@ -31,3 +31,5 @@ export type InsertAlert = {
   detectionSource?: string | null;
 };
 export type Alert = typeof alerts.$inferSelect;
+
+export * from "./models/auth";
