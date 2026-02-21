@@ -3,7 +3,7 @@ import {
   AlertTriangle, Settings, Video, VideoOff, Wifi, WifiOff, 
   ShieldCheck, Activity, HeartPulse, Brain, Eye, 
   PersonStanding, Wind, Zap, ShieldAlert, Users, Clock,
-  ChevronDown, ChevronUp, Maximize2, Smartphone
+  ChevronDown, ChevronUp, Maximize2, Smartphone, Loader2
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { useAlertWebSocket, type EmergencyAlert } from '@/hooks/useAlertWebSocket';
+import { useRemotePoseDetection } from '@/hooks/useRemotePoseDetection';
+import { QRCodePairing } from '@/components/dashboard/QRCodePairing';
 
 function formatTimestamp(date: Date): string {
   return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
@@ -45,7 +47,7 @@ interface EmergencyAlertLogProps {
 
 export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const remoteImgRef = useRef<HTMLImageElement>(null);
+  const skeletonCanvasRef = useRef<HTMLCanvasElement>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -55,6 +57,14 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
   const [remoteDeviceId, setRemoteDeviceId] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const { alerts, connected, resolveAlert } = useAlertWebSocket();
+
+  const { processFrame, setCanvas, isModelLoaded, isLoading: poseLoading, poseState } = useRemotePoseDetection(remoteFeedActive);
+
+  useEffect(() => {
+    if (skeletonCanvasRef.current) {
+      setCanvas(skeletonCanvasRef.current);
+    }
+  }, [setCanvas]);
 
   useEffect(() => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -70,8 +80,8 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
           if (!isMounted) return;
           try {
             const data = JSON.parse(event.data);
-            if (data.type === 'camera_frame' && remoteImgRef.current) {
-              remoteImgRef.current.src = data.frame;
+            if (data.type === 'camera_frame') {
+              processFrame(data.frame);
               setRemoteFeedActive(true);
               setRemoteDeviceId(data.deviceId || 'unknown');
             }
@@ -94,7 +104,7 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
     }
     connectWs();
     return () => { isMounted = false; wsRef.current?.close(); };
-  }, []);
+  }, [processFrame]);
 
   const handleStartCamera = useCallback(async () => {
     setCameraError(null);
@@ -216,7 +226,8 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
 
           <div className={cn(
             "relative w-full rounded-lg overflow-hidden bg-camera-bg transition-all duration-300",
-            expandedFeed ? "aspect-[16/9]" : "aspect-video"
+            expandedFeed ? "aspect-[16/9]" : "aspect-video",
+            poseState.isFallDetected && remoteFeedActive && 'ring-2 ring-destructive animate-pulse-alert'
           )}>
             <video
               ref={videoRef}
@@ -225,21 +236,31 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
               muted
               autoPlay
             />
-            <img
-              ref={remoteImgRef}
+            <canvas
+              ref={skeletonCanvasRef}
+              width={640}
+              height={480}
               className={cn(
                 "w-full h-full object-cover",
                 (feedMode === 'local' || !remoteFeedActive) && 'hidden'
               )}
-              alt="Remote mobile camera feed"
             />
+            {remoteFeedActive && poseLoading && (
+              <div className="absolute inset-0 flex items-center justify-center bg-camera-bg/80 z-20">
+                <div className="text-center">
+                  <Loader2 className="h-10 w-10 animate-spin text-primary mx-auto mb-3" />
+                  <p className="text-sm text-muted-foreground">Loading MediaPipe AI Model...</p>
+                  <p className="text-xs text-muted-foreground/70 mt-1">Preparing 33-keypoint skeleton detection</p>
+                </div>
+              </div>
+            )}
             {!isAnyFeedActive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
                 <VideoOff className="h-14 w-14 text-muted-foreground/40" />
                 <div className="text-center space-y-1">
                   <p className="text-sm font-medium text-muted-foreground">No Camera Feed</p>
                   <p className="text-xs text-muted-foreground/70">
-                    Open /camera on a mobile device to stream live video here, or use a local camera
+                    Scan the QR code below with your phone to stream live skeleton view here
                   </p>
                 </div>
                 {cameraError && (
@@ -275,15 +296,28 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
                     </Badge>
                   )}
                 </div>
-                <div className="absolute bottom-2 left-2 flex items-center gap-2">
+                <div className="absolute bottom-2 left-2 flex items-center gap-2 flex-wrap">
                   <Badge variant="outline" className="text-[9px] bg-black/50 text-white border-white/20 gap-1">
                     <ShieldCheck className="h-3 w-3 text-green-400" />
                     Privacy Active
                   </Badge>
                   <Badge variant="outline" className="text-[9px] bg-black/50 text-white border-white/20 gap-1">
                     <Brain className="h-3 w-3 text-purple-400" />
-                    AI Processing
+                    {isModelLoaded ? '33-Point Skeleton' : 'Loading AI...'}
                   </Badge>
+                  {remoteFeedActive && poseState.isPersonDetected && (
+                    <>
+                      <Badge variant="outline" className="text-[9px] bg-black/50 text-white border-white/20">
+                        {poseState.bodyPosition === 'standing' ? 'Standing' : poseState.bodyPosition === 'sitting' ? 'Sitting' : poseState.bodyPosition === 'lying' ? 'Lying Down' : 'Analyzing...'}
+                      </Badge>
+                      <Badge variant="outline" className="text-[9px] bg-black/50 text-white border-white/20">
+                        {(poseState.confidence * 100).toFixed(0)}%
+                      </Badge>
+                      <Badge variant="outline" className="text-[9px] bg-black/50 text-white border-white/20">
+                        Angle: {poseState.torsoAngle.toFixed(0)}°
+                      </Badge>
+                    </>
+                  )}
                 </div>
                 <div className="absolute bottom-2 right-2">
                   {cameraActive && (
@@ -292,11 +326,29 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
                     </Button>
                   )}
                 </div>
+
+                {remoteFeedActive && poseState.isFallDetected && (
+                  <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
+                    <div className="bg-destructive/90 text-destructive-foreground px-6 py-3 rounded-xl animate-pulse-alert">
+                      <div className="flex items-center gap-3">
+                        <AlertTriangle className="h-7 w-7" />
+                        <div>
+                          <p className="text-lg font-bold font-formal">FALL DETECTED!</p>
+                          <p className="text-xs opacity-90">Mobile camera • Immediate response required</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
         </CardContent>
       </Card>
+
+      {!remoteFeedActive && (
+        <QRCodePairing compact />
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[

@@ -169,6 +169,13 @@ CREATE TABLE alerts (
 ```
 
 ## Recent Changes
+- 2026-02-21: QR code pairing & remote skeleton overlay
+  - QRCodePairing component with QR code linking to /camera page for mobile pairing
+  - useRemotePoseDetection hook: processes remote camera frames through MediaPipe Pose
+  - EmergencyAlertLog renders 33-keypoint skeleton overlay on canvas from remote mobile feed
+  - Body position classification (standing/sitting/lying), torso angle, confidence display
+  - Fall detection on remote frames with visual alert overlay
+  - QR code shown on dashboard and alerts page when no mobile feed is active
 - 2026-02-21: Mobile camera streaming & notification system
   - WebSocket-based video frame streaming from mobile camera to alerts page
   - MobileCameraStreamer sends JPEG frames at 5fps via WebSocket relay
