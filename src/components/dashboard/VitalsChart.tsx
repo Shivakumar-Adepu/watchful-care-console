@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 
 interface VitalsChartProps {
   vitals: VitalData[];
-  currentStatus: 'normal' | 'movement' | 'fall';
+  currentStatus: string;
 }
 
 export function VitalsChart({ vitals, currentStatus }: VitalsChartProps) {

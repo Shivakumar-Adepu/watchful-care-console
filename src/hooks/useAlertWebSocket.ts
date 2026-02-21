@@ -1,41 +1,33 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
-export type EmergencyAlertType = 'Fall' | 'Seizure' | 'Respiratory';
+export type EmergencyAlertType = 'Fall' | 'Seizure' | 'Respiratory' | 'Stumble';
 export type AlertStatus = 'Pending' | 'Resolved';
 
 export interface EmergencyAlert {
-  id: string;
+  id: string | number;
   timestamp: Date;
   alertType: EmergencyAlertType;
   confidenceScore: number;
   status: AlertStatus;
   isHighPriority: boolean;
+  patientId?: string;
+  roomNumber?: string;
+  bodyPosition?: string;
+  detectionSource?: string;
 }
 
-const ALERT_TYPES: EmergencyAlertType[] = ['Fall', 'Seizure', 'Respiratory'];
-
-function generateMockAlert(): EmergencyAlert {
-  const alertType = ALERT_TYPES[Math.floor(Math.random() * ALERT_TYPES.length)];
-  const confidence = Math.round((0.7 + Math.random() * 0.3) * 100) / 100;
-  const isHighPriority = confidence >= 0.9;
-
-  return {
-    id: `ea-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
-    timestamp: new Date(),
-    alertType,
-    confidenceScore: confidence,
-    status: 'Pending',
-    isHighPriority,
-  };
-}
-
-export function useAlertWebSocket(wsUrl: string) {
+export function useAlertWebSocket() {
   const [alerts, setAlerts] = useState<EmergencyAlert[]>([]);
   const [connected, setConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
-  const fallbackRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resolveAlert = useCallback((alertId: string) => {
+  const resolveAlert = useCallback(async (alertId: string | number) => {
+    try {
+      await fetch(`/api/alerts/${alertId}/resolve`, { method: 'PATCH' });
+    } catch {
+      // ignore
+    }
     setAlerts(prev =>
       prev.map(a => (a.id === alertId ? { ...a, status: 'Resolved' as AlertStatus } : a))
     );
@@ -44,69 +36,98 @@ export function useAlertWebSocket(wsUrl: string) {
   useEffect(() => {
     let isMounted = true;
 
-    // Try real WebSocket first
-    try {
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
+    fetch('/api/alerts?limit=50')
+      .then(res => res.json())
+      .then(data => {
+        if (!isMounted || !Array.isArray(data)) return;
+        const mapped: EmergencyAlert[] = data.map((a: any) => ({
+          id: a.id,
+          timestamp: new Date(a.timestamp),
+          alertType: a.alertType || 'Fall',
+          confidenceScore: a.confidenceScore || 0.85,
+          status: a.status || 'Pending',
+          isHighPriority: a.isHighPriority || false,
+          patientId: a.patientId,
+          roomNumber: a.roomNumber,
+          bodyPosition: a.bodyPosition,
+          detectionSource: a.detectionSource,
+        }));
+        setAlerts(mapped);
+      })
+      .catch(() => {});
 
-      ws.onopen = () => {
-        if (isMounted) setConnected(true);
-      };
-
-      ws.onmessage = (event) => {
-        if (!isMounted) return;
-        try {
-          const data = JSON.parse(event.data);
-          const alert: EmergencyAlert = {
-            id: data.id || `ea-${Date.now()}`,
-            timestamp: new Date(data.timestamp || Date.now()),
-            alertType: data.alertType || 'Fall',
-            confidenceScore: data.confidenceScore || 0.85,
-            status: 'Pending',
-            isHighPriority: (data.confidenceScore || 0.85) >= 0.9,
-          };
-          setAlerts(prev => [alert, ...prev].slice(0, 100));
-        } catch {
-          // ignore parse errors
-        }
-      };
-
-      ws.onerror = () => {
-        // Fallback to simulation
-        if (isMounted && !fallbackRef.current) {
-          setConnected(true); // simulated
-          startSimulation();
-        }
-      };
-
-      ws.onclose = () => {
-        if (isMounted && !fallbackRef.current) {
-          startSimulation();
-        }
-      };
-    } catch {
-      // WebSocket constructor failed, start simulation
-      startSimulation();
-    }
-
-    function startSimulation() {
+    function connectWs() {
       if (!isMounted) return;
-      setConnected(true);
-      fallbackRef.current = setInterval(() => {
-        if (!isMounted) return;
-        if (Math.random() > 0.4) {
-          const alert = generateMockAlert();
-          setAlerts(prev => [alert, ...prev].slice(0, 100));
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws`;
+
+      try {
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          if (isMounted) {
+            setConnected(true);
+            console.log('[WS] Connected to server');
+          }
+        };
+
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
+          try {
+            const data = JSON.parse(event.data);
+
+            if (data.type === 'new_alert' && data.alert) {
+              const alert: EmergencyAlert = {
+                id: data.alert.id,
+                timestamp: new Date(data.alert.timestamp),
+                alertType: data.alert.alertType || 'Fall',
+                confidenceScore: data.alert.confidenceScore || 0.85,
+                status: 'Pending',
+                isHighPriority: data.alert.isHighPriority || false,
+                patientId: data.alert.patientId,
+                roomNumber: data.alert.roomNumber,
+                bodyPosition: data.alert.bodyPosition,
+                detectionSource: data.alert.detectionSource,
+              };
+              setAlerts(prev => [alert, ...prev].slice(0, 100));
+            }
+
+            if (data.type === 'alert_resolved' && data.alertId) {
+              setAlerts(prev =>
+                prev.map(a => (a.id === data.alertId ? { ...a, status: 'Resolved' as AlertStatus } : a))
+              );
+            }
+          } catch {
+            // ignore
+          }
+        };
+
+        ws.onerror = () => {
+          if (isMounted) setConnected(false);
+        };
+
+        ws.onclose = () => {
+          if (isMounted) {
+            setConnected(false);
+            reconnectTimerRef.current = setTimeout(connectWs, 3000);
+          }
+        };
+      } catch {
+        if (isMounted) {
+          reconnectTimerRef.current = setTimeout(connectWs, 3000);
         }
-      }, 5000);
+      }
     }
+
+    connectWs();
 
     return () => {
       isMounted = false;
       wsRef.current?.close();
-      if (fallbackRef.current) clearInterval(fallbackRef.current);
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
     };
-  }, [wsUrl]);
+  }, []);
 
   return { alerts, connected, resolveAlert };
 }

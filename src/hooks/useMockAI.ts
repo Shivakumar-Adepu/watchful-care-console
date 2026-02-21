@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type AlertType = 'normal' | 'movement' | 'fall';
+export type AlertType = 'normal' | 'movement' | 'fall' | 'seizure' | 'stumble';
 
 export interface Alert {
   id: string;
@@ -11,6 +11,7 @@ export interface Alert {
   roomNumber: string;
   confidence?: number;
   bodyPosition?: string;
+  detectionSource?: string;
 }
 
 export interface VitalData {
@@ -39,6 +40,10 @@ const generateAlertMessage = (type: AlertType, room: string): string => {
       return `Movement detected in ${room}`;
     case 'fall':
       return `FALL DETECTED in ${room}! Immediate response required.`;
+    case 'seizure':
+      return `SEIZURE DETECTED in ${room}! Medical attention needed.`;
+    case 'stumble':
+      return `STUMBLE DETECTED in ${room}! Patient may need assistance.`;
     default:
       return `Status update from ${room}`;
   }
@@ -67,7 +72,7 @@ export function useMockAI() {
     setState(prev => ({ ...prev, vitals: initialVitals }));
   }, []);
 
-  const addAlert = useCallback((type: AlertType, extra?: { confidence?: number; bodyPosition?: string }) => {
+  const addAlert = useCallback((type: AlertType, extra?: { confidence?: number; bodyPosition?: string; detectionSource?: string }) => {
     const room = ROOMS[Math.floor(Math.random() * ROOMS.length)];
     const patientId = PATIENT_IDS[Math.floor(Math.random() * PATIENT_IDS.length)];
     
@@ -80,12 +85,36 @@ export function useMockAI() {
       roomNumber: room,
       confidence: extra?.confidence,
       bodyPosition: extra?.bodyPosition,
+      detectionSource: extra?.detectionSource,
     };
+
+    const alertTypeMap: Record<string, string> = {
+      fall: 'Fall',
+      seizure: 'Seizure',
+      stumble: 'Stumble',
+      movement: 'Respiratory',
+    };
+
+    if (type !== 'normal') {
+      fetch('/api/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          alertType: alertTypeMap[type] || 'Fall',
+          confidenceScore: extra?.confidence || 0.85,
+          isHighPriority: (extra?.confidence || 0.85) >= 0.9,
+          patientId,
+          roomNumber: room,
+          bodyPosition: extra?.bodyPosition || 'unknown',
+          detectionSource: extra?.detectionSource || 'mediapipe',
+        }),
+      }).catch(() => {});
+    }
 
     setState(prev => ({
       ...prev,
       alerts: [newAlert, ...prev.alerts].slice(0, 50),
-      activeAlerts: type === 'fall' ? prev.activeAlerts + 1 : prev.activeAlerts,
+      activeAlerts: ['fall', 'seizure', 'stumble'].includes(type) ? prev.activeAlerts + 1 : prev.activeAlerts,
       currentStatus: type,
       lastFallDetected: type === 'fall' ? new Date() : prev.lastFallDetected,
     }));

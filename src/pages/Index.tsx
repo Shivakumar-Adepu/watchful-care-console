@@ -3,7 +3,7 @@ import { StatusCards } from '@/components/dashboard/StatusCards';
 import { LiveCameraFeed } from '@/components/dashboard/LiveCameraFeed';
 import { AlertLog } from '@/components/dashboard/AlertLog';
 import { VitalsChart } from '@/components/dashboard/VitalsChart';
-import { useMockAI } from '@/hooks/useMockAI';
+import { useMockAI, type AlertType } from '@/hooks/useMockAI';
 import { Link } from 'react-router-dom';
 import { Smartphone, ExternalLink, AlertTriangle, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,11 +31,21 @@ const Index = () => {
     }, 10000);
   }, [addAlert, clearFallStatus]);
 
-  const handleStatusChange = useCallback((status: 'normal' | 'movement' | 'fall') => {
+  const handleStatusChange = useCallback((status: AlertType) => {
     if (status === 'fall') {
       addAlert('movement', { bodyPosition: 'lying' });
     }
   }, [addAlert]);
+
+  const handleSeizureDetected = useCallback((confidence: number) => {
+    addAlert('seizure', { confidence, detectionSource: 'cnn-lstm' });
+    setTimeout(() => clearFallStatus(), 10000);
+  }, [addAlert, clearFallStatus]);
+
+  const handleStumbleDetected = useCallback((confidence: number) => {
+    addAlert('stumble', { confidence, detectionSource: 'cnn-lstm' });
+    setTimeout(() => clearFallStatus(), 8000);
+  }, [addAlert, clearFallStatus]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -56,6 +66,8 @@ const Index = () => {
               currentStatus={currentStatus} 
               onFallDetected={handleFallDetected}
               onStatusChange={handleStatusChange}
+              onSeizureDetected={handleSeizureDetected}
+              onStumbleDetected={handleStumbleDetected}
             />
             
             <Card className="bg-secondary/30 border-dashed">

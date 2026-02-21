@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, Shield, Wifi, Video, VideoOff, RotateCcw, Smartphone, Monitor, AlertTriangle } from 'lucide-react';
+import { Camera, Shield, Wifi, Video, VideoOff, RotateCcw, Smartphone, Monitor, AlertTriangle, Brain, Eye } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { usePoseDetection } from '@/hooks/usePoseDetection';
 import { useFallAlert } from '@/hooks/useFallAlert';
+import { usePersonDetection } from '@/hooks/usePersonDetection';
+import { useSeizureDetection } from '@/hooks/useSeizureDetection';
 import type { AlertType } from '@/hooks/useMockAI';
 
 interface LiveCameraFeedProps {
@@ -13,6 +15,8 @@ interface LiveCameraFeedProps {
   roomNumber?: string;
   onFallDetected?: (confidence: number, bodyPosition: string) => void;
   onStatusChange?: (status: AlertType) => void;
+  onSeizureDetected?: (confidence: number) => void;
+  onStumbleDetected?: (confidence: number) => void;
 }
 
 type CameraMode = 'off' | 'local' | 'mobile';
@@ -21,7 +25,9 @@ export function LiveCameraFeed({
   currentStatus, 
   roomNumber = 'ICU-101',
   onFallDetected,
-  onStatusChange 
+  onStatusChange,
+  onSeizureDetected,
+  onStumbleDetected,
 }: LiveCameraFeedProps) {
   const [cameraMode, setCameraMode] = useState<CameraMode>('off');
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
@@ -34,6 +40,10 @@ export function LiveCameraFeed({
   const latestPoseRef = useRef<{ confidence: number; bodyPosition: string }>({ confidence: 0, bodyPosition: 'unknown' });
 
   const { triggerFallAlert } = useFallAlert();
+
+  const { isModelLoaded: isCocoLoaded, personCount, isLoading: cocoLoading } = usePersonDetection(videoRef, cameraMode !== 'off');
+
+  const { analysis: seizureAnalysis, processPoseFrame, isReady: seizureReady } = useSeizureDetection(cameraMode !== 'off');
 
   const {
     isLoading,
@@ -51,9 +61,24 @@ export function LiveCameraFeed({
     },
     onPoseUpdate: (result) => {
       latestPoseRef.current = { confidence: result.confidence, bodyPosition: result.bodyPosition };
+      if (result.landmarks) {
+        processPoseFrame(result.landmarks);
+      }
     },
     fallThreshold: 45,
   });
+
+  useEffect(() => {
+    if (seizureAnalysis.isSeizureDetected) {
+      triggerFallAlert();
+      onSeizureDetected?.(seizureAnalysis.confidence);
+      onStatusChange?.('seizure');
+    }
+    if (seizureAnalysis.isStumbleDetected && !seizureAnalysis.isSeizureDetected) {
+      onStumbleDetected?.(seizureAnalysis.confidence);
+      onStatusChange?.('stumble');
+    }
+  }, [seizureAnalysis.isSeizureDetected, seizureAnalysis.isStumbleDetected]);
 
   const handleStartCamera = useCallback(async () => {
     if (!videoRef.current || !canvasRef.current) return;
@@ -291,10 +316,22 @@ export function LiveCameraFeed({
                 </Button>
               </div>
 
-              <div className="absolute top-4 right-4 z-10">
+              <div className="absolute top-4 right-4 z-10 space-y-1">
                 <div className="flex items-center gap-2 bg-background/30 backdrop-blur-sm px-3 py-1.5 rounded-lg">
                   <div className="w-2 h-2 rounded-full bg-success animate-status-pulse" />
-                  <span className="text-xs text-muted-foreground">Fall Detection Active</span>
+                  <span className="text-xs text-muted-foreground">MediaPipe Pose Active</span>
+                </div>
+                <div className="flex items-center gap-2 bg-background/30 backdrop-blur-sm px-3 py-1.5 rounded-lg">
+                  <Eye className="h-3 w-3 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">
+                    COCO-SSD {isCocoLoaded ? `(${personCount} person${personCount !== 1 ? 's' : ''})` : cocoLoading ? 'Loading...' : 'Ready'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 bg-background/30 backdrop-blur-sm px-3 py-1.5 rounded-lg">
+                  <Brain className="h-3 w-3 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">
+                    CNN-LSTM {seizureReady ? `(${seizureAnalysis.pattern})` : 'Loading...'}
+                  </span>
                 </div>
               </div>
 

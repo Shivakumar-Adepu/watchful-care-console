@@ -24,8 +24,7 @@ export function EmergencyAlertLog() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const { alerts, connected, resolveAlert } = useAlertWebSocket(`${wsProtocol}//${window.location.host}/ws/alerts`);
+  const { alerts, connected, resolveAlert } = useAlertWebSocket();
 
   const handleStartCamera = useCallback(async () => {
     setCameraError(null);
@@ -191,7 +190,7 @@ function AlertRow({
 }: {
   alert: EmergencyAlert;
   isNew: boolean;
-  onResolve: (id: string) => void;
+  onResolve: (id: string | number) => void;
 }) {
   return (
     <TableRow
