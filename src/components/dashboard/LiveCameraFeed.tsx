@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, Shield, Wifi, Video, VideoOff, RotateCcw, Smartphone, Monitor, AlertTriangle, Brain, Eye } from 'lucide-react';
+import { Camera, Shield, Wifi, Video, VideoOff, RotateCcw, Smartphone, Monitor, AlertTriangle, Brain, Eye, HeartPulse, ShieldAlert, Wind } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { usePoseDetection } from '@/hooks/usePoseDetection';
 import { useFallAlert } from '@/hooks/useFallAlert';
 import { usePersonDetection } from '@/hooks/usePersonDetection';
 import { useSeizureDetection } from '@/hooks/useSeizureDetection';
+import { useAdvancedDetection, type DetectionEvent } from '@/hooks/useAdvancedDetection';
 import type { AlertType } from '@/hooks/useMockAI';
 
 interface LiveCameraFeedProps {
@@ -17,6 +18,7 @@ interface LiveCameraFeedProps {
   onStatusChange?: (status: AlertType) => void;
   onSeizureDetected?: (confidence: number) => void;
   onStumbleDetected?: (confidence: number) => void;
+  onAdvancedEvent?: (event: DetectionEvent) => void;
 }
 
 type CameraMode = 'off' | 'local' | 'mobile';
@@ -28,6 +30,7 @@ export function LiveCameraFeed({
   onStatusChange,
   onSeizureDetected,
   onStumbleDetected,
+  onAdvancedEvent,
 }: LiveCameraFeedProps) {
   const [cameraMode, setCameraMode] = useState<CameraMode>('off');
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
@@ -44,6 +47,8 @@ export function LiveCameraFeed({
   const { isModelLoaded: isCocoLoaded, personCount, isLoading: cocoLoading } = usePersonDetection(videoRef, cameraMode !== 'off');
 
   const { analysis: seizureAnalysis, processPoseFrame, isReady: seizureReady } = useSeizureDetection(cameraMode !== 'off');
+
+  const advancedDetection = useAdvancedDetection(cameraMode !== 'off');
 
   const {
     isLoading,
@@ -63,6 +68,8 @@ export function LiveCameraFeed({
       latestPoseRef.current = { confidence: result.confidence, bodyPosition: result.bodyPosition };
       if (result.landmarks) {
         processPoseFrame(result.landmarks);
+        const events = advancedDetection.processFrame(result.landmarks, personCount);
+        events.forEach(event => onAdvancedEvent?.(event));
       }
     },
     fallThreshold: 45,
@@ -79,6 +86,15 @@ export function LiveCameraFeed({
       onStatusChange?.('stumble');
     }
   }, [seizureAnalysis.isSeizureDetected, seizureAnalysis.isStumbleDetected]);
+
+  useEffect(() => {
+    if (cameraMode === 'off') return;
+    const interval = setInterval(() => {
+      const events = advancedDetection.processFrame(null, personCount);
+      events.forEach(event => onAdvancedEvent?.(event));
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [cameraMode, personCount, advancedDetection, onAdvancedEvent]);
 
   const handleStartCamera = useCallback(async () => {
     if (!videoRef.current || !canvasRef.current) return;
@@ -333,6 +349,24 @@ export function LiveCameraFeed({
                     CNN-LSTM {seizureReady ? `(${seizureAnalysis.pattern})` : 'Loading...'}
                   </span>
                 </div>
+                {advancedDetection.respiratoryDistress && (
+                  <div className="flex items-center gap-2 bg-red-500/30 backdrop-blur-sm px-3 py-1.5 rounded-lg">
+                    <HeartPulse className="h-3 w-3 text-red-400" />
+                    <span className="text-xs text-red-200">Resp. Distress ({advancedDetection.respiratoryRate}/min)</span>
+                  </div>
+                )}
+                {advancedDetection.agitation && (
+                  <div className="flex items-center gap-2 bg-amber-500/30 backdrop-blur-sm px-3 py-1.5 rounded-lg">
+                    <AlertTriangle className="h-3 w-3 text-amber-400" />
+                    <span className="text-xs text-amber-200">Agitation Detected</span>
+                  </div>
+                )}
+                {advancedDetection.elopementRisk && (
+                  <div className="flex items-center gap-2 bg-red-500/30 backdrop-blur-sm px-3 py-1.5 rounded-lg">
+                    <ShieldAlert className="h-3 w-3 text-red-400" />
+                    <span className="text-xs text-red-200">Elopement Risk</span>
+                  </div>
+                )}
               </div>
 
               {isFallDetected && (

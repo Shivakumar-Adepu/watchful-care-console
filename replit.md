@@ -169,6 +169,15 @@ CREATE TABLE alerts (
 ```
 
 ## Recent Changes
+- 2026-02-21: Expanded AI detection & enhanced alert monitoring
+  - Added useAdvancedDetection hook for respiratory distress, patient agitation, elopement risk, and staff absence
+  - Enhanced EmergencyAlertLog with category-based color coding (Mobility, Neurological, Respiratory, Safety)
+  - Severity badges (Critical/High/Medium/Low) with confidence progress bars
+  - AlertLog page redesigned with AI Detection Capabilities grid and expandable live feed
+  - LiveCameraFeed integrated with advanced detection overlays (respiratory, agitation, elopement indicators)
+  - Advanced events routed through useMockAI.addAlert for consistent data flow
+  - Periodic staff absence check via interval when camera is active
+  - Extended AlertType to include respiratory-distress, agitation, elopement, staff-absence
 - 2026-02-21: Implemented full-stack architecture
   - Added Express.js backend server with Vite middleware integration
   - Set up PostgreSQL database with Drizzle ORM for alert persistence

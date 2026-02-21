@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type AlertType = 'normal' | 'movement' | 'fall' | 'seizure' | 'stumble';
+export type AlertType = 'normal' | 'movement' | 'fall' | 'seizure' | 'stumble' | 'respiratory-distress' | 'agitation' | 'elopement' | 'staff-absence';
 
 export interface Alert {
   id: string;
@@ -44,6 +44,14 @@ const generateAlertMessage = (type: AlertType, room: string): string => {
       return `SEIZURE DETECTED in ${room}! Medical attention needed.`;
     case 'stumble':
       return `STUMBLE DETECTED in ${room}! Patient may need assistance.`;
+    case 'respiratory-distress':
+      return `RESPIRATORY DISTRESS in ${room}! Abnormal breathing pattern.`;
+    case 'agitation':
+      return `Patient agitation detected in ${room}. Assessment needed.`;
+    case 'elopement':
+      return `ELOPEMENT RISK in ${room}! Patient leaving safe zone.`;
+    case 'staff-absence':
+      return `No caregiver detected in ${room}. Staff check required.`;
     default:
       return `Status update from ${room}`;
   }
@@ -93,6 +101,10 @@ export function useMockAI() {
       seizure: 'Seizure',
       stumble: 'Stumble',
       movement: 'Respiratory',
+      'respiratory-distress': 'Respiratory Distress',
+      agitation: 'Patient Agitation',
+      elopement: 'Elopement Risk',
+      'staff-absence': 'Staff Absence',
     };
 
     if (type !== 'normal') {
