@@ -5,12 +5,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { usePoseDetection } from '@/hooks/usePoseDetection';
+import { useFallAlert } from '@/hooks/useFallAlert';
 import type { AlertType } from '@/hooks/useMockAI';
 
 interface LiveCameraFeedProps {
   currentStatus: AlertType;
   roomNumber?: string;
-  onFallDetected?: () => void;
+  onFallDetected?: (confidence: number, bodyPosition: string) => void;
   onStatusChange?: (status: AlertType) => void;
 }
 
@@ -25,10 +26,14 @@ export function LiveCameraFeed({
   const [cameraMode, setCameraMode] = useState<CameraMode>('off');
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
   const [showVideo, setShowVideo] = useState(true);
+  const [fallCount, setFallCount] = useState(0);
   
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const latestPoseRef = useRef<{ confidence: number; bodyPosition: string }>({ confidence: 0, bodyPosition: 'unknown' });
+
+  const { triggerFallAlert } = useFallAlert();
 
   const {
     isLoading,
@@ -39,13 +44,17 @@ export function LiveCameraFeed({
     stopCamera,
   } = usePoseDetection({
     onFallDetected: () => {
-      onFallDetected?.();
+      triggerFallAlert();
+      setFallCount(prev => prev + 1);
+      onFallDetected?.(latestPoseRef.current.confidence, latestPoseRef.current.bodyPosition);
       onStatusChange?.('fall');
     },
-    fallThreshold: 50,
+    onPoseUpdate: (result) => {
+      latestPoseRef.current = { confidence: result.confidence, bodyPosition: result.bodyPosition };
+    },
+    fallThreshold: 45,
   });
 
-  // Start local camera
   const handleStartCamera = useCallback(async () => {
     if (!videoRef.current || !canvasRef.current) return;
     
@@ -57,7 +66,6 @@ export function LiveCameraFeed({
     }
   }, [startCamera]);
 
-  // Stop camera
   const handleStopCamera = useCallback(() => {
     stopCamera();
     if (streamRef.current) {
@@ -67,13 +75,11 @@ export function LiveCameraFeed({
     setCameraMode('off');
   }, [stopCamera]);
 
-  // Switch camera facing
   const handleSwitchCamera = useCallback(async () => {
     handleStopCamera();
     const newFacing = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(newFacing);
     
-    // Restart with new facing mode
     setTimeout(() => {
       if (videoRef.current && canvasRef.current) {
         navigator.mediaDevices.getUserMedia({
@@ -91,7 +97,6 @@ export function LiveCameraFeed({
     }, 100);
   }, [facingMode, handleStopCamera, startCamera]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       handleStopCamera();
@@ -100,6 +105,15 @@ export function LiveCameraFeed({
 
   const isFallDetected = currentPose.isFallDetected || currentStatus === 'fall';
 
+  const getPositionLabel = (pos: string) => {
+    switch (pos) {
+      case 'standing': return 'Standing';
+      case 'sitting': return 'Sitting';
+      case 'lying': return 'Lying Down';
+      default: return 'Analyzing...';
+    }
+  };
+
   return (
     <Card className={cn(
       'overflow-hidden transition-all duration-300',
@@ -107,7 +121,7 @@ export function LiveCameraFeed({
     )}>
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <CardTitle className="flex items-center gap-2 font-formal">
+          <CardTitle className="flex items-center gap-2 font-formal" data-testid="text-camera-title">
             <Camera className="h-5 w-5 text-primary" />
             Live Camera Feed - {roomNumber}
           </CardTitle>
@@ -122,10 +136,17 @@ export function LiveCameraFeed({
                 'flex items-center gap-1',
                 isRunning && 'bg-success'
               )}
+              data-testid="status-camera"
             >
               <Wifi className="h-3 w-3" />
               {isRunning ? 'Live' : 'Offline'}
             </Badge>
+            {fallCount > 0 && (
+              <Badge variant="destructive" className="flex items-center gap-1" data-testid="text-fall-count">
+                <AlertTriangle className="h-3 w-3" />
+                {fallCount} Fall{fallCount > 1 ? 's' : ''} Detected
+              </Badge>
+            )}
           </div>
         </div>
       </CardHeader>
@@ -134,7 +155,6 @@ export function LiveCameraFeed({
           'relative aspect-video bg-camera-bg flex items-center justify-center overflow-hidden',
           isFallDetected && 'bg-destructive/20'
         )}>
-          {/* Hidden video element for camera input */}
           <video
             ref={videoRef}
             className={cn(
@@ -146,7 +166,6 @@ export function LiveCameraFeed({
             muted
           />
           
-          {/* Canvas for skeleton overlay */}
           <canvas
             ref={canvasRef}
             width={640}
@@ -157,7 +176,6 @@ export function LiveCameraFeed({
             )}
           />
 
-          {/* Camera controls overlay */}
           {cameraMode === 'off' && (
             <div className="relative z-10 flex flex-col items-center gap-4 p-8">
               <div className="text-center mb-4">
@@ -165,7 +183,7 @@ export function LiveCameraFeed({
                   Start Camera Monitoring
                 </h3>
                 <p className="text-sm text-muted-foreground/70 max-w-md">
-                  Enable your camera to see real-time AI pose detection with privacy-preserving skeleton overlay
+                  Enable your camera to see real-time AI fall detection with privacy-preserving skeleton overlay
                 </p>
               </div>
               
@@ -175,6 +193,7 @@ export function LiveCameraFeed({
                   size="lg"
                   className="flex items-center gap-2"
                   disabled={isLoading}
+                  data-testid="button-start-camera"
                 >
                   <Video className="h-5 w-5" />
                   {isLoading ? 'Loading AI...' : 'Start Camera'}
@@ -187,7 +206,6 @@ export function LiveCameraFeed({
             </div>
           )}
 
-          {/* Loading state */}
           {isLoading && cameraMode !== 'off' && (
             <div className="absolute inset-0 flex items-center justify-center bg-camera-bg/80 z-20">
               <div className="text-center">
@@ -197,11 +215,10 @@ export function LiveCameraFeed({
             </div>
           )}
 
-          {/* Status overlay */}
           {isRunning && (
             <>
               <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between z-10">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className={cn(
                     'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium',
                     isFallDetected 
@@ -209,7 +226,7 @@ export function LiveCameraFeed({
                       : currentPose.isPersonDetected
                         ? 'bg-success/80 text-success-foreground'
                         : 'bg-muted text-muted-foreground'
-                  )}>
+                  )} data-testid="status-detection">
                     <span className={cn(
                       'w-2 h-2 rounded-full',
                       isFallDetected 
@@ -223,9 +240,17 @@ export function LiveCameraFeed({
                         : 'Scanning...'}
                   </span>
                   {currentPose.isPersonDetected && (
-                    <Badge variant="secondary" className="text-xs">
-                      Confidence: {(currentPose.confidence * 100).toFixed(0)}%
-                    </Badge>
+                    <>
+                      <Badge variant="secondary" className="text-xs" data-testid="text-confidence">
+                        {(currentPose.confidence * 100).toFixed(0)}%
+                      </Badge>
+                      <Badge variant="outline" className="text-xs" data-testid="text-body-position">
+                        {getPositionLabel(currentPose.bodyPosition)}
+                      </Badge>
+                      <Badge variant="outline" className="text-xs" data-testid="text-torso-angle">
+                        Angle: {currentPose.torsoAngle.toFixed(0)}°
+                      </Badge>
+                    </>
                   )}
                 </div>
                 <div className="text-xs text-muted-foreground/70 bg-background/30 px-2 py-1 rounded">
@@ -233,13 +258,13 @@ export function LiveCameraFeed({
                 </div>
               </div>
 
-              {/* Camera controls */}
               <div className="absolute top-4 left-4 flex items-center gap-2 z-10">
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={handleStopCamera}
                   className="flex items-center gap-1"
+                  data-testid="button-stop-camera"
                 >
                   <VideoOff className="h-4 w-4" />
                   Stop
@@ -249,6 +274,7 @@ export function LiveCameraFeed({
                   size="sm"
                   onClick={handleSwitchCamera}
                   className="flex items-center gap-1"
+                  data-testid="button-flip-camera"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Flip
@@ -258,21 +284,20 @@ export function LiveCameraFeed({
                   size="sm"
                   onClick={() => setShowVideo(!showVideo)}
                   className="flex items-center gap-1"
+                  data-testid="button-toggle-video"
                 >
                   {showVideo ? <Monitor className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
                   {showVideo ? 'Hide Video' : 'Show Video'}
                 </Button>
               </div>
 
-              {/* AI Processing indicator */}
               <div className="absolute top-4 right-4 z-10">
                 <div className="flex items-center gap-2 bg-background/30 backdrop-blur-sm px-3 py-1.5 rounded-lg">
                   <div className="w-2 h-2 rounded-full bg-success animate-status-pulse" />
-                  <span className="text-xs text-muted-foreground">MediaPipe AI Active</span>
+                  <span className="text-xs text-muted-foreground">Fall Detection Active</span>
                 </div>
               </div>
 
-              {/* Fall Alert Overlay */}
               {isFallDetected && (
                 <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
                   <div className="bg-destructive/90 text-destructive-foreground px-8 py-4 rounded-xl animate-pulse-alert">
@@ -289,7 +314,6 @@ export function LiveCameraFeed({
             </>
           )}
 
-          {/* Grid overlay for visual effect */}
           <div className="absolute inset-0 opacity-5 pointer-events-none">
             <div className="w-full h-full" style={{
               backgroundImage: 'linear-gradient(hsl(142 76% 55% / 0.3) 1px, transparent 1px), linear-gradient(90deg, hsl(142 76% 55% / 0.3) 1px, transparent 1px)',

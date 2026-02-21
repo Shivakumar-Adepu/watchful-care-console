@@ -6,20 +6,20 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { usePoseDetection } from '@/hooks/usePoseDetection';
-
-interface MobileCameraPageProps {
-  mode: 'camera' | 'viewer';
-}
+import { useFallAlert } from '@/hooks/useFallAlert';
 
 export function MobileCameraStreamer() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [fallCount, setFallCount] = useState(0);
   
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  const { triggerFallAlert } = useFallAlert();
 
   const {
     isLoading,
@@ -30,12 +30,10 @@ export function MobileCameraStreamer() {
     stopCamera,
   } = usePoseDetection({
     onFallDetected: () => {
-      // Vibrate device on fall detection
-      if (navigator.vibrate) {
-        navigator.vibrate([200, 100, 200, 100, 200]);
-      }
+      triggerFallAlert();
+      setFallCount(prev => prev + 1);
     },
-    fallThreshold: 50,
+    fallThreshold: 45,
   });
 
   const handleStartCamera = useCallback(async () => {
@@ -186,10 +184,10 @@ export function MobileCameraStreamer() {
                         !isFallDetected && 'bg-success'
                       )}
                     >
-                      {isFallDetected ? '⚠️ FALL DETECTED!' : currentPose.isPersonDetected ? '✓ Person Detected' : 'Scanning...'}
+                      {isFallDetected ? 'FALL DETECTED!' : currentPose.isPersonDetected ? 'Person Detected' : 'Scanning...'}
                     </Badge>
                     <Badge variant="secondary">
-                      {(currentPose.confidence * 100).toFixed(0)}% confidence
+                      {(currentPose.confidence * 100).toFixed(0)}%
                     </Badge>
                   </div>
 

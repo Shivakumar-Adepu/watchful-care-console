@@ -114,7 +114,7 @@ export function AlertLog({ alerts }: AlertLogProps) {
                         )}>
                           {alert.message}
                         </p>
-                        <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground flex-wrap">
                           <span className="flex items-center gap-1">
                             <User className="h-3 w-3" />
                             {alert.patientId}
@@ -123,6 +123,11 @@ export function AlertLog({ alerts }: AlertLogProps) {
                             <Clock className="h-3 w-3" />
                             {formatTimeAgo(alert.timestamp)}
                           </span>
+                          {alert.type === 'fall' && alert.confidence !== undefined && (
+                            <span className="text-destructive font-medium">
+                              {(alert.confidence * 100).toFixed(0)}% confidence
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>

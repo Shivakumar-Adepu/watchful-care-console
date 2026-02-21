@@ -9,6 +9,8 @@ export interface Alert {
   timestamp: Date;
   patientId: string;
   roomNumber: string;
+  confidence?: number;
+  bodyPosition?: string;
 }
 
 export interface VitalData {
@@ -36,7 +38,7 @@ const generateAlertMessage = (type: AlertType, room: string): string => {
     case 'movement':
       return `Movement detected in ${room}`;
     case 'fall':
-      return `⚠️ FALL DETECTED in ${room}! Immediate response required.`;
+      return `FALL DETECTED in ${room}! Immediate response required.`;
     default:
       return `Status update from ${room}`;
   }
@@ -53,21 +55,19 @@ export function useMockAI() {
     lastFallDetected: null,
   });
 
-  // Generate initial vitals data
   useEffect(() => {
     const initialVitals: VitalData[] = [];
     const now = new Date();
     for (let i = 29; i >= 0; i--) {
       initialVitals.push({
         timestamp: new Date(now.getTime() - i * 2000),
-        respiratoryRate: 14 + Math.random() * 4, // Normal range: 12-20 breaths/min
+        respiratoryRate: 14 + Math.random() * 4,
       });
     }
     setState(prev => ({ ...prev, vitals: initialVitals }));
   }, []);
 
-  // Add a new alert
-  const addAlert = useCallback((type: AlertType) => {
+  const addAlert = useCallback((type: AlertType, extra?: { confidence?: number; bodyPosition?: string }) => {
     const room = ROOMS[Math.floor(Math.random() * ROOMS.length)];
     const patientId = PATIENT_IDS[Math.floor(Math.random() * PATIENT_IDS.length)];
     
@@ -78,11 +78,13 @@ export function useMockAI() {
       timestamp: new Date(),
       patientId,
       roomNumber: room,
+      confidence: extra?.confidence,
+      bodyPosition: extra?.bodyPosition,
     };
 
     setState(prev => ({
       ...prev,
-      alerts: [newAlert, ...prev.alerts].slice(0, 50), // Keep last 50 alerts
+      alerts: [newAlert, ...prev.alerts].slice(0, 50),
       activeAlerts: type === 'fall' ? prev.activeAlerts + 1 : prev.activeAlerts,
       currentStatus: type,
       lastFallDetected: type === 'fall' ? new Date() : prev.lastFallDetected,
@@ -91,7 +93,6 @@ export function useMockAI() {
     return newAlert;
   }, []);
 
-  // Acknowledge an alert
   const acknowledgeAlert = useCallback((alertId: string) => {
     setState(prev => ({
       ...prev,
@@ -102,7 +103,14 @@ export function useMockAI() {
     }));
   }, []);
 
-  // Simulate real-time vitals updates
+  const clearFallStatus = useCallback(() => {
+    setState(prev => ({
+      ...prev,
+      currentStatus: 'normal',
+      activeAlerts: Math.max(0, prev.activeAlerts - 1),
+    }));
+  }, []);
+
   useEffect(() => {
     const vitalsInterval = setInterval(() => {
       setState(prev => {
@@ -120,38 +128,6 @@ export function useMockAI() {
     return () => clearInterval(vitalsInterval);
   }, []);
 
-  // Simulate random movement alerts
-  useEffect(() => {
-    const movementInterval = setInterval(() => {
-      if (Math.random() > 0.6) {
-        addAlert('movement');
-      } else {
-        addAlert('normal');
-      }
-    }, 8000);
-
-    return () => clearInterval(movementInterval);
-  }, [addAlert]);
-
-  // Simulate fall detection every 60 seconds (CNN-LSTM simulation)
-  useEffect(() => {
-    const fallInterval = setInterval(() => {
-      addAlert('fall');
-      
-      // Auto-resolve after 10 seconds for demo
-      setTimeout(() => {
-        setState(prev => ({
-          ...prev,
-          currentStatus: 'normal',
-          activeAlerts: Math.max(0, prev.activeAlerts - 1),
-        }));
-      }, 10000);
-    }, 60000);
-
-    return () => clearInterval(fallInterval);
-  }, [addAlert]);
-
-  // System health fluctuation
   useEffect(() => {
     const healthInterval = setInterval(() => {
       setState(prev => ({
@@ -167,5 +143,6 @@ export function useMockAI() {
     ...state,
     addAlert,
     acknowledgeAlert,
+    clearFallStatus,
   };
 }
