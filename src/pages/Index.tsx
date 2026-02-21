@@ -10,6 +10,7 @@ import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QRCodePairing } from '@/components/dashboard/QRCodePairing';
 import { useCallback, useRef } from 'react';
+import logoImg from '@assets/Gemini_Generated_Image_wnr3tqwnr3tqwnr3-removebg-preview_1771707106938.png';
 
 const Index = () => {
   const {
@@ -113,8 +114,12 @@ const Index = () => {
         </div>
 
         <footer className="mt-8 text-center">
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <img src={logoImg} alt="Vitals-Vision AI" className="w-7 h-7 object-contain" />
+            <span className="text-xs font-bold font-formal text-primary">Vitals-Vision AI</span>
+          </div>
           <p className="text-xs text-muted-foreground font-formal">
-            Vitals-Vision AI — Non-invasive monitoring system for Golden Hour emergency response
+            Non-invasive monitoring system for Golden Hour emergency response
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             MediaPipe AI Pose Detection • Real-time Fall Detection • Privacy-preserving skeleton mapping

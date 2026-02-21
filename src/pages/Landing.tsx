@@ -1,6 +1,7 @@
 import { Activity, Shield, Brain, Wifi, Eye, HeartPulse, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import logoImg from '@assets/Gemini_Generated_Image_wnr3tqwnr3tqwnr3-removebg-preview_1771707106938.png';
 
 export default function Landing() {
   return (
@@ -8,9 +9,7 @@ export default function Landing() {
       <nav className="fixed top-0 w-full z-50 border-b bg-white/80 dark:bg-gray-950/80 backdrop-blur-md">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center">
-              <Activity className="h-5 w-5 text-primary-foreground" />
-            </div>
+            <img src={logoImg} alt="Vitals-Vision AI" className="w-9 h-9 object-contain" />
             <span className="text-lg font-bold font-formal text-primary">Vitals-Vision AI</span>
           </div>
           <div className="hidden md:flex items-center gap-6 text-sm text-muted-foreground">
@@ -187,6 +186,10 @@ export default function Landing() {
 
       <section id="about" className="py-16 px-4 border-t">
         <div className="container mx-auto max-w-4xl text-center">
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <img src={logoImg} alt="Vitals-Vision AI" className="w-8 h-8 object-contain" />
+            <span className="text-sm font-bold font-formal text-primary">Vitals-Vision AI</span>
+          </div>
           <p className="text-sm text-muted-foreground font-formal">
             Developed by DRK College of Engineering
           </p>

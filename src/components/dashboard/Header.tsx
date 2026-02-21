@@ -1,10 +1,11 @@
-import { Activity, Shield, Clock, Moon, Sun, LogOut, BarChart3, AlertTriangle, Home } from 'lucide-react';
+import { Shield, Clock, Moon, Sun, LogOut, BarChart3, AlertTriangle, Home } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useState, useEffect } from 'react';
 import { useTheme } from '@/components/ThemeProvider';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'react-router-dom';
+import logoImg from '@assets/Gemini_Generated_Image_wnr3tqwnr3tqwnr3-removebg-preview_1771707106938.png';
 
 export function Header() {
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -32,9 +33,7 @@ export function Header() {
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <div className="relative">
-                <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center">
-                  <Activity className="h-6 w-6 text-primary-foreground" />
-                </div>
+                <img src={logoImg} alt="Vitals-Vision AI" className="w-10 h-10 object-contain" />
                 <div className="absolute -top-1 -right-1 w-3 h-3 bg-success rounded-full border-2 border-card animate-status-pulse" />
               </div>
               <div>

@@ -3,6 +3,7 @@ import { EmergencyAlertLog } from '@/components/dashboard/EmergencyAlertLog';
 import { NotificationSettings } from '@/components/dashboard/NotificationSettings';
 import { Badge } from '@/components/ui/badge';
 import { Shield, Brain, Eye, Zap, HeartPulse, PersonStanding, Wind, ShieldAlert, Users } from 'lucide-react';
+import logoImg from '@assets/Gemini_Generated_Image_wnr3tqwnr3tqwnr3-removebg-preview_1771707106938.png';
 
 const detectionCapabilities = [
   { icon: PersonStanding, label: 'Fall Detection', color: 'text-red-500', desc: 'Sudden vertical changes & floor-level positioning' },
@@ -59,8 +60,12 @@ const AlertLogPage = () => {
         </div>
 
         <footer className="mt-8 text-center">
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <img src={logoImg} alt="Vitals-Vision AI" className="w-7 h-7 object-contain" />
+            <span className="text-xs font-bold font-formal text-primary">Vitals-Vision AI</span>
+          </div>
           <p className="text-xs text-muted-foreground font-formal">
-            Vitals-Vision AI — Real-Time Emergency Alert Monitoring • Golden Hour Response System
+            Real-Time Emergency Alert Monitoring • Golden Hour Response System
           </p>
         </footer>
       </main>

@@ -5,6 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { BarChart3, PieChart as PieChartIcon, TrendingUp, AlertTriangle, Clock, Activity } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Alert } from '@shared/schema';
+import logoImg from '@assets/Gemini_Generated_Image_wnr3tqwnr3tqwnr3-removebg-preview_1771707106938.png';
 
 function processAlertData(alerts: Alert[]) {
   const typeCounts: Record<string, number> = {};
@@ -233,8 +234,12 @@ export default function Analytics() {
         </Card>
 
         <footer className="mt-8 text-center">
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <img src={logoImg} alt="Vitals-Vision AI" className="w-7 h-7 object-contain" />
+            <span className="text-xs font-bold font-formal text-primary">Vitals-Vision AI</span>
+          </div>
           <p className="text-xs text-muted-foreground font-formal">
-            Vitals-Vision AI Analytics — Historical alert data and system performance metrics
+            Analytics — Historical alert data and system performance metrics
           </p>
         </footer>
       </main>
