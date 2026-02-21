@@ -6,7 +6,7 @@ import { VitalsChart } from '@/components/dashboard/VitalsChart';
 import { useMockAI, type AlertType } from '@/hooks/useMockAI';
 import type { DetectionEvent } from '@/hooks/useAdvancedDetection';
 import { Link } from 'react-router-dom';
-import { ExternalLink, AlertTriangle, QrCode } from 'lucide-react';
+import { ExternalLink, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { QRCodeSVG } from 'qrcode.react';
@@ -122,26 +122,6 @@ const Index = () => {
                     </Link>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-secondary/30 border-dashed">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-destructive" />
-                  Real-Time Emergency Alert Log
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground mb-3">
-                  Open the dedicated emergency alert monitoring page with live camera feed and real-time table.
-                </p>
-                <Link to="/alerts">
-                  <Button variant="outline" size="sm" className="flex items-center gap-2" data-testid="link-alert-log">
-                    <ExternalLink className="h-4 w-4" />
-                    Open Alert Log
-                  </Button>
-                </Link>
               </CardContent>
             </Card>
 
