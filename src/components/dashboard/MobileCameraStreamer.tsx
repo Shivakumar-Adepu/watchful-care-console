@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, Smartphone, Wifi, WifiOff, Copy, Check, Video, VideoOff, RotateCcw, ExternalLink } from 'lucide-react';
+import { Camera, Smartphone, Wifi, WifiOff, Copy, Check, Video, VideoOff, RotateCcw } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -14,12 +14,75 @@ export function MobileCameraStreamer() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [fallCount, setFallCount] = useState(0);
+  const [wsConnected, setWsConnected] = useState(false);
   
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const frameIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const deviceIdRef = useRef(`mobile-${Date.now().toString(36)}`);
 
   const { triggerFallAlert } = useFallAlert();
+
+  useEffect(() => {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    
+    function connectWs() {
+      try {
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+        ws.onopen = () => setWsConnected(true);
+        ws.onclose = () => {
+          setWsConnected(false);
+          setTimeout(connectWs, 3000);
+        };
+        ws.onerror = () => setWsConnected(false);
+      } catch {
+        setTimeout(connectWs, 3000);
+      }
+    }
+    connectWs();
+    return () => { wsRef.current?.close(); };
+  }, []);
+
+  const startFrameStreaming = useCallback(() => {
+    if (!captureCanvasRef.current) {
+      captureCanvasRef.current = document.createElement('canvas');
+      captureCanvasRef.current.width = 320;
+      captureCanvasRef.current.height = 240;
+    }
+    
+    frameIntervalRef.current = setInterval(() => {
+      if (!videoRef.current || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+      const ctx = captureCanvasRef.current!.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(videoRef.current, 0, 0, 320, 240);
+      const frame = captureCanvasRef.current!.toDataURL('image/jpeg', 0.5);
+      wsRef.current.send(JSON.stringify({
+        type: 'camera_frame',
+        frame,
+        deviceId: deviceIdRef.current,
+        timestamp: Date.now(),
+      }));
+    }, 200);
+  }, []);
+
+  const stopFrameStreaming = useCallback(() => {
+    if (frameIntervalRef.current) {
+      clearInterval(frameIntervalRef.current);
+      frameIntervalRef.current = null;
+    }
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({
+        type: 'camera_status',
+        status: 'stopped',
+        deviceId: deviceIdRef.current,
+      }));
+    }
+  }, []);
 
   const {
     isLoading,
@@ -66,13 +129,22 @@ export function MobileCameraStreamer() {
       
       await startCamera(videoRef.current, canvasRef.current);
       setIsStreaming(true);
+      startFrameStreaming();
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({
+          type: 'camera_status',
+          status: 'streaming',
+          deviceId: deviceIdRef.current,
+        }));
+      }
     } catch (err) {
       console.error('Camera error:', err);
       setError('Failed to access camera. Please allow camera permissions.');
     }
-  }, [facingMode, startCamera]);
+  }, [facingMode, startCamera, startFrameStreaming]);
 
   const handleStopCamera = useCallback(() => {
+    stopFrameStreaming();
     stopCamera();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
@@ -82,7 +154,7 @@ export function MobileCameraStreamer() {
       videoRef.current.srcObject = null;
     }
     setIsStreaming(false);
-  }, [stopCamera]);
+  }, [stopCamera, stopFrameStreaming]);
 
   const handleSwitchCamera = useCallback(async () => {
     handleStopCamera();
@@ -121,6 +193,10 @@ export function MobileCameraStreamer() {
           <p className="text-sm text-muted-foreground">
             Vitals-Vision AI - Real-time Fall Detection
           </p>
+          <Badge variant={wsConnected ? 'default' : 'destructive'} className="text-[10px] gap-1 mt-2">
+            {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+            {wsConnected ? 'Streaming to Dashboard' : 'Dashboard Disconnected'}
+          </Badge>
         </div>
 
         {/* Camera Feed */}

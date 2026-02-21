@@ -3,7 +3,7 @@ import {
   AlertTriangle, Settings, Video, VideoOff, Wifi, WifiOff, 
   ShieldCheck, Activity, HeartPulse, Brain, Eye, 
   PersonStanding, Wind, Zap, ShieldAlert, Users, Clock,
-  ChevronDown, ChevronUp, Maximize2
+  ChevronDown, ChevronUp, Maximize2, Smartphone
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -45,11 +45,56 @@ interface EmergencyAlertLogProps {
 
 export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const remoteImgRef = useRef<HTMLImageElement>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [expandedFeed, setExpandedFeed] = useState(false);
+  const [feedMode, setFeedMode] = useState<'local' | 'remote'>('remote');
+  const [remoteFeedActive, setRemoteFeedActive] = useState(false);
+  const [remoteDeviceId, setRemoteDeviceId] = useState<string | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
   const { alerts, connected, resolveAlert } = useAlertWebSocket();
+
+  useEffect(() => {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    let isMounted = true;
+
+    function connectWs() {
+      if (!isMounted) return;
+      try {
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'camera_frame' && remoteImgRef.current) {
+              remoteImgRef.current.src = data.frame;
+              setRemoteFeedActive(true);
+              setRemoteDeviceId(data.deviceId || 'unknown');
+            }
+            if (data.type === 'camera_status') {
+              if (data.status === 'stopped') {
+                setRemoteFeedActive(false);
+              } else if (data.status === 'streaming') {
+                setRemoteFeedActive(true);
+                setRemoteDeviceId(data.deviceId || 'unknown');
+              }
+            }
+          } catch {}
+        };
+        ws.onclose = () => {
+          if (isMounted) setTimeout(connectWs, 3000);
+        };
+      } catch {
+        if (isMounted) setTimeout(connectWs, 3000);
+      }
+    }
+    connectWs();
+    return () => { isMounted = false; wsRef.current?.close(); };
+  }, []);
 
   const handleStartCamera = useCallback(async () => {
     setCameraError(null);
@@ -62,6 +107,7 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
         setCameraActive(true);
+        setFeedMode('local');
       }
     } catch (err: any) {
       setCameraError(err?.message || 'Camera access denied');
@@ -75,11 +121,14 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
       videoRef.current.srcObject = null;
     }
     setCameraActive(false);
+    setFeedMode('remote');
   }, []);
 
   useEffect(() => {
     return () => { handleStopCamera(); };
   }, [handleStopCamera]);
+
+  const isAnyFeedActive = cameraActive || remoteFeedActive;
 
   const pendingCount = alerts.filter(a => a.status === 'Pending').length;
   const criticalCount = alerts.filter(a => a.isHighPriority && a.status === 'Pending').length;
@@ -98,17 +147,23 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
             Live Monitoring Feed — ICU-101
           </CardTitle>
           <div className="flex items-center gap-2">
-            <Badge variant={cameraActive ? 'default' : 'secondary'} className="text-[10px] gap-1">
-              {cameraActive ? (
+            <Badge variant={isAnyFeedActive ? 'default' : 'secondary'} className="text-[10px] gap-1">
+              {isAnyFeedActive ? (
                 <>
                   <span className="relative flex h-1.5 w-1.5">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-500" />
                   </span>
-                  LIVE
+                  {remoteFeedActive && !cameraActive ? 'MOBILE LIVE' : 'LIVE'}
                 </>
               ) : 'OFFLINE'}
             </Badge>
+            {remoteFeedActive && (
+              <Badge variant="default" className="text-[10px] gap-1 bg-green-600">
+                <Smartphone className="h-3 w-3" />
+                Mobile
+              </Badge>
+            )}
             <Badge variant={connected ? 'default' : 'destructive'} className="text-[10px] gap-1">
               {connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
               {connected ? 'Synced' : 'Disconnected'}
@@ -165,30 +220,40 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
           )}>
             <video
               ref={videoRef}
-              className="w-full h-full object-cover"
+              className={cn("w-full h-full object-cover", feedMode !== 'local' && 'hidden')}
               playsInline
               muted
               autoPlay
             />
-            {!cameraActive && (
+            <img
+              ref={remoteImgRef}
+              className={cn(
+                "w-full h-full object-cover",
+                (feedMode === 'local' || !remoteFeedActive) && 'hidden'
+              )}
+              alt="Remote mobile camera feed"
+            />
+            {!isAnyFeedActive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
                 <VideoOff className="h-14 w-14 text-muted-foreground/40" />
                 <div className="text-center space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">Camera Feed Inactive</p>
+                  <p className="text-sm font-medium text-muted-foreground">No Camera Feed</p>
                   <p className="text-xs text-muted-foreground/70">
-                    Pair a mobile or CCTV camera to begin real-time AI monitoring
+                    Open /camera on a mobile device to stream live video here, or use a local camera
                   </p>
                 </div>
                 {cameraError && (
                   <p className="text-xs text-destructive px-4 text-center">{cameraError}</p>
                 )}
-                <Button onClick={handleStartCamera} size="sm" className="gap-2" data-testid="button-start-monitoring">
-                  <Video className="h-4 w-4" />
-                  Start Monitoring
-                </Button>
+                <div className="flex gap-2">
+                  <Button onClick={handleStartCamera} size="sm" className="gap-2" data-testid="button-start-monitoring">
+                    <Video className="h-4 w-4" />
+                    Local Camera
+                  </Button>
+                </div>
               </div>
             )}
-            {cameraActive && (
+            {isAnyFeedActive && (
               <>
                 <div className="absolute top-2 left-2 flex items-center gap-1.5">
                   <span className="relative flex h-2.5 w-2.5">
@@ -196,13 +261,19 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-destructive" />
                   </span>
                   <span className="text-[10px] font-semibold text-white bg-destructive/80 px-1.5 py-0.5 rounded">
-                    REC
+                    {remoteFeedActive && !cameraActive ? 'MOBILE' : 'REC'}
                   </span>
                 </div>
                 <div className="absolute top-2 right-2 flex items-center gap-1.5">
                   <Badge variant="outline" className="text-[9px] bg-black/50 text-white border-white/20">
                     ICU-101
                   </Badge>
+                  {remoteFeedActive && !cameraActive && (
+                    <Badge variant="outline" className="text-[9px] bg-green-600/70 text-white border-white/20 gap-1">
+                      <Smartphone className="h-3 w-3" />
+                      {remoteDeviceId?.substring(0, 12) || 'Mobile'}
+                    </Badge>
+                  )}
                 </div>
                 <div className="absolute bottom-2 left-2 flex items-center gap-2">
                   <Badge variant="outline" className="text-[9px] bg-black/50 text-white border-white/20 gap-1">
@@ -215,9 +286,11 @@ export function EmergencyAlertLog({ fullScreen = false }: EmergencyAlertLogProps
                   </Badge>
                 </div>
                 <div className="absolute bottom-2 right-2">
-                  <Button variant="destructive" size="sm" onClick={handleStopCamera} className="text-xs h-7" data-testid="button-stop-monitoring">
-                    Stop
-                  </Button>
+                  {cameraActive && (
+                    <Button variant="destructive" size="sm" onClick={handleStopCamera} className="text-xs" data-testid="button-stop-monitoring">
+                      Stop
+                    </Button>
+                  )}
                 </div>
               </>
             )}

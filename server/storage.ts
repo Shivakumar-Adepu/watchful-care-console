@@ -1,5 +1,5 @@
 import { db } from './db';
-import { alerts, type Alert, type InsertAlert } from '../shared/schema';
+import { alerts, notificationPreferences, type Alert, type InsertAlert, type NotificationPreference, type InsertNotificationPreference } from '../shared/schema';
 import { desc, eq } from 'drizzle-orm';
 
 export interface IStorage {
@@ -7,6 +7,9 @@ export interface IStorage {
   getAlerts(limit?: number): Promise<Alert[]>;
   resolveAlert(id: number): Promise<Alert | null>;
   getAlertById(id: number): Promise<Alert | null>;
+  getNotificationPreferences(userId: string): Promise<NotificationPreference | null>;
+  upsertNotificationPreferences(data: InsertNotificationPreference): Promise<NotificationPreference>;
+  getAllNotificationPreferences(): Promise<NotificationPreference[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -31,6 +34,29 @@ export class DatabaseStorage implements IStorage {
   async getAlertById(id: number): Promise<Alert | null> {
     const [alert] = await db.select().from(alerts).where(eq(alerts.id, id));
     return alert || null;
+  }
+
+  async getNotificationPreferences(userId: string): Promise<NotificationPreference | null> {
+    const [pref] = await db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, userId));
+    return pref || null;
+  }
+
+  async upsertNotificationPreferences(data: InsertNotificationPreference): Promise<NotificationPreference> {
+    const existing = await this.getNotificationPreferences(data.userId);
+    if (existing) {
+      const [updated] = await db
+        .update(notificationPreferences)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(notificationPreferences.userId, data.userId))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(notificationPreferences).values(data).returning();
+    return created;
+  }
+
+  async getAllNotificationPreferences(): Promise<NotificationPreference[]> {
+    return db.select().from(notificationPreferences);
   }
 }
 

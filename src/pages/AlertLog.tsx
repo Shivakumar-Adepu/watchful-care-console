@@ -1,5 +1,6 @@
 import { Header } from '@/components/dashboard/Header';
 import { EmergencyAlertLog } from '@/components/dashboard/EmergencyAlertLog';
+import { NotificationSettings } from '@/components/dashboard/NotificationSettings';
 import { Badge } from '@/components/ui/badge';
 import { Shield, Brain, Eye, Zap, HeartPulse, PersonStanding, Wind, ShieldAlert, Users } from 'lucide-react';
 
@@ -52,6 +53,10 @@ const AlertLogPage = () => {
         </div>
 
         <EmergencyAlertLog />
+
+        <div className="mt-6">
+          <NotificationSettings />
+        </div>
 
         <footer className="mt-8 text-center">
           <p className="text-xs text-muted-foreground font-formal">

@@ -27,6 +27,37 @@ export function setupWebSocket(server: Server) {
     ws.on('message', (data) => {
       try {
         const msg = JSON.parse(data.toString());
+
+        if (msg.type === 'camera_frame') {
+          if (typeof msg.frame !== 'string' || !msg.frame.startsWith('data:image/') || msg.frame.length > 500000) {
+            return;
+          }
+          wss.clients.forEach((client) => {
+            if (client !== ws && client.readyState === WebSocket.OPEN) {
+              client.send(JSON.stringify({
+                type: 'camera_frame',
+                frame: msg.frame,
+                deviceId: String(msg.deviceId || '').substring(0, 50),
+                timestamp: msg.timestamp,
+              }));
+            }
+          });
+          return;
+        }
+
+        if (msg.type === 'camera_status') {
+          wss.clients.forEach((client) => {
+            if (client !== ws && client.readyState === WebSocket.OPEN) {
+              client.send(JSON.stringify({
+                type: 'camera_status',
+                status: msg.status,
+                deviceId: msg.deviceId,
+              }));
+            }
+          });
+          return;
+        }
+
         console.log('[WS] Received:', msg.type);
       } catch {
         // ignore

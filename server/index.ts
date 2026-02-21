@@ -52,7 +52,21 @@ async function initDatabase() {
     await db.execute(sql`
       CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON sessions (expire)
     `);
-    console.log('[DB] All tables ready (alerts, users, sessions)');
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS notification_preferences (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        email TEXT,
+        phone_number TEXT,
+        email_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        sms_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        alert_types TEXT NOT NULL DEFAULT 'all',
+        min_severity TEXT NOT NULL DEFAULT 'high',
+        created_at TIMESTAMP DEFAULT NOW() NOT NULL,
+        updated_at TIMESTAMP DEFAULT NOW() NOT NULL
+      )
+    `);
+    console.log('[DB] All tables ready (alerts, users, sessions, notification_preferences)');
   } catch (error) {
     console.error('[DB] Failed to initialize database:', error);
     process.exit(1);

@@ -169,6 +169,15 @@ CREATE TABLE alerts (
 ```
 
 ## Recent Changes
+- 2026-02-21: Mobile camera streaming & notification system
+  - WebSocket-based video frame streaming from mobile camera to alerts page
+  - MobileCameraStreamer sends JPEG frames at 5fps via WebSocket relay
+  - EmergencyAlertLog receives and displays remote mobile feed with device identification
+  - Notification preferences system: email + phone number, severity filter, channel toggles
+  - Backend notification service: SendGrid for email, Twilio for SMS
+  - Notifications triggered automatically on alert creation based on user preferences
+  - Input validation on notification preferences (email format, phone format, severity levels)
+  - WebSocket frame validation (type, size limit 500KB, image prefix check)
 - 2026-02-21: Expanded AI detection & enhanced alert monitoring
   - Added useAdvancedDetection hook for respiratory distress, patient agitation, elopement risk, and staff absence
   - Enhanced EmergencyAlertLog with category-based color coding (Mobility, Neurological, Respiratory, Safety)

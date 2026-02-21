@@ -15,10 +15,25 @@ export const alerts = pgTable('alerts', {
   detectionSource: text('detection_source'),
 });
 
+export const notificationPreferences = pgTable('notification_preferences', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  email: text('email'),
+  phoneNumber: text('phone_number'),
+  emailEnabled: boolean('email_enabled').notNull().default(true),
+  smsEnabled: boolean('sms_enabled').notNull().default(true),
+  alertTypes: text('alert_types').notNull().default('all'),
+  minSeverity: text('min_severity').notNull().default('high'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 export const insertAlertSchema = createInsertSchema(alerts).omit({
   id: true,
   timestamp: true,
 });
+
+export const insertAlertSchemaRaw = createInsertSchema(alerts);
 
 export type InsertAlert = {
   alertType: string;
@@ -31,5 +46,15 @@ export type InsertAlert = {
   detectionSource?: string | null;
 };
 export type Alert = typeof alerts.$inferSelect;
+export type NotificationPreference = typeof notificationPreferences.$inferSelect;
+export type InsertNotificationPreference = {
+  userId: string;
+  email?: string | null;
+  phoneNumber?: string | null;
+  emailEnabled?: boolean;
+  smsEnabled?: boolean;
+  alertTypes?: string;
+  minSeverity?: string;
+};
 
 export * from "./models/auth";
