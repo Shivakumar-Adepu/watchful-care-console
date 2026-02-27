@@ -15,6 +15,16 @@ export const alerts = pgTable('alerts', {
   detectionSource: text('detection_source'),
 });
 
+/** Band strap / wearable linked to a patient for detection (which patient is wearing this band) */
+export const bandStraps = pgTable('band_straps', {
+  id: serial('id').primaryKey(),
+  bandDeviceId: text('band_device_id').notNull().unique(),
+  patientId: text('patient_id').notNull(),
+  displayName: text('display_name'),
+  linkedAt: timestamp('linked_at').defaultNow().notNull(),
+  lastSeenAt: timestamp('last_seen_at'),
+});
+
 export const notificationPreferences = pgTable('notification_preferences', {
   id: serial('id').primaryKey(),
   userId: text('user_id').notNull(),
@@ -45,6 +55,15 @@ export type InsertAlert = {
   bodyPosition?: string | null;
   detectionSource?: string | null;
 };
+export const insertBandStrapSchema = createInsertSchema(bandStraps).omit({ id: true, linkedAt: true });
+export type BandStrap = typeof bandStraps.$inferSelect;
+export type InsertBandStrap = {
+  bandDeviceId: string;
+  patientId: string;
+  displayName?: string | null;
+  lastSeenAt?: Date | null;
+};
+
 export type Alert = typeof alerts.$inferSelect;
 export type NotificationPreference = typeof notificationPreferences.$inferSelect;
 export type InsertNotificationPreference = {

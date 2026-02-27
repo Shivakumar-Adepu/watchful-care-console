@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'http';
 import { router } from './routes';
@@ -7,6 +8,7 @@ import { setupAuth, registerAuthRoutes } from './replit_integrations/auth';
 import { db } from './db';
 import { alerts } from '../shared/schema';
 import { sql } from 'drizzle-orm';
+import { DatabaseStorage, MemoryStorage, setStorageProvider } from './storage';
 
 const app = express();
 app.use(express.json());
@@ -15,8 +17,18 @@ const server = createServer(app);
 
 setupWebSocket(server);
 
-async function initDatabase() {
+function isTruthyEnv(value: string | undefined): boolean {
+  if (!value) return false;
+  return ['1', 'true', 'yes', 'y', 'on'].includes(value.toLowerCase());
+}
+
+async function initDatabase(): Promise<boolean> {
   try {
+    if (!process.env.DATABASE_URL) {
+      console.warn('[DB] DATABASE_URL not set. Skipping database initialization.');
+      return false;
+    }
+
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS alerts (
         id SERIAL PRIMARY KEY,
@@ -30,6 +42,9 @@ async function initDatabase() {
         body_position TEXT,
         detection_source TEXT
       )
+    `);
+    await db.execute(sql`
+      CREATE EXTENSION IF NOT EXISTS pgcrypto
     `);
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS users (
@@ -66,18 +81,54 @@ async function initDatabase() {
         updated_at TIMESTAMP DEFAULT NOW() NOT NULL
       )
     `);
-    console.log('[DB] All tables ready (alerts, users, sessions, notification_preferences)');
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS band_straps (
+        id SERIAL PRIMARY KEY,
+        band_device_id TEXT NOT NULL UNIQUE,
+        patient_id TEXT NOT NULL,
+        display_name TEXT,
+        linked_at TIMESTAMP DEFAULT NOW() NOT NULL,
+        last_seen_at TIMESTAMP
+      )
+    `);
+    console.log('[DB] All tables ready (alerts, users, sessions, notification_preferences, band_straps)');
+    return true;
   } catch (error) {
     console.error('[DB] Failed to initialize database:', error);
-    process.exit(1);
+    return false;
   }
 }
 
 async function start() {
-  await initDatabase();
+  const allowNoDb = isTruthyEnv(process.env.ALLOW_NO_DB) || process.env.NODE_ENV !== 'production';
 
-  await setupAuth(app);
-  registerAuthRoutes(app);
+  const dbReady = await initDatabase();
+  app.locals.dbReady = dbReady;
+
+  if (dbReady) {
+    setStorageProvider(new DatabaseStorage());
+  } else {
+    setStorageProvider(new MemoryStorage());
+    if (!allowNoDb) {
+      console.error('[Server] Database is required (set ALLOW_NO_DB=true to run without it).');
+      process.exit(1);
+    }
+    console.warn('[Server] Running without database. Alerts will be stored in memory only.');
+  }
+
+  let authEnabled = false;
+  if (dbReady && process.env.REPL_ID && process.env.SESSION_SECRET) {
+    try {
+      await setupAuth(app);
+      registerAuthRoutes(app);
+      authEnabled = true;
+    } catch (error) {
+      console.warn('[Auth] Failed to initialize auth. Continuing without auth.', error);
+    }
+  } else {
+    console.warn('[Auth] Auth disabled (missing DB or REPL_ID/SESSION_SECRET).');
+  }
+  app.locals.authEnabled = authEnabled;
 
   app.use(router);
 

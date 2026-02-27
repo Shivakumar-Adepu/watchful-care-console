@@ -1,4 +1,4 @@
-import { Shield, Clock, Moon, Sun, LogOut, BarChart3, AlertTriangle, Home } from 'lucide-react';
+import { Shield, Clock, Moon, Sun, LogOut, BarChart3, AlertTriangle, Home, Watch } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useState, useEffect } from 'react';
@@ -24,6 +24,7 @@ export function Header() {
     { path: '/', label: 'Dashboard', icon: Home },
     { path: '/alerts', label: 'Alerts', icon: AlertTriangle },
     { path: '/analytics', label: 'Analytics', icon: BarChart3 },
+    { path: '/band-straps', label: 'Band Strap', icon: Watch },
   ];
 
   return (

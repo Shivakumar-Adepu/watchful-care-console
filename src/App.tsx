@@ -9,6 +9,7 @@ import Index from "./pages/Index";
 import CameraPage from "./pages/Camera";
 import AlertLogPage from "./pages/AlertLog";
 import Analytics from "./pages/Analytics";
+import BandStrapsPage from "./pages/BandStraps";
 import Landing from "./pages/Landing";
 import NotFound from "./pages/NotFound";
 import { Loader2 } from "lucide-react";
@@ -58,6 +59,11 @@ const App = () => (
             <Route path="/analytics" element={
               <AuthGate>
                 <Analytics />
+              </AuthGate>
+            } />
+            <Route path="/band-straps" element={
+              <AuthGate>
+                <BandStrapsPage />
               </AuthGate>
             } />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
