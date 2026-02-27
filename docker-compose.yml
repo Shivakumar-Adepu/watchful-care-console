@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: vitalsvision-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: vitals_vision
+    ports:
+      - "5432:5432"
+    volumes:
+      - vitalsvision_pgdata:/var/lib/postgresql/data
+
+volumes:
+  vitalsvision_pgdata:
