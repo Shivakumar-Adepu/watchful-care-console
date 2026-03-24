@@ -170,7 +170,7 @@ export function useAdvancedAIDetection() {
         seizureScore = Math.min((directionChanges / 18) * (avgAmplitude * 30), 1);
       }
     }
-    if (seizureScore > 0.65) problems.push('seizure');
+    if (seizureScore > 0.8) problems.push('seizure');
     details.seizureTremor = seizureScore.toFixed(2);
 
     // === 3. RESPIRATORY ANALYSIS ===
