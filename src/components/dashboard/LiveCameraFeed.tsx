@@ -132,7 +132,7 @@ export function LiveCameraFeed({
   }, [analyze, onFallDetected, onStatusChange, onAIResult]);
 
   const {
-    isLoading, isRunning, error, currentPose, startCamera, stopCamera,
+    isLoading, isRunning, error, currentPose, startCamera, stopCamera, setEmergencyOverride,
   } = usePoseDetection({
     onFallDetected: () => {},
     onPoseUpdate: handlePoseUpdate,
