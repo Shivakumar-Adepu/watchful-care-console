@@ -273,18 +273,15 @@ export function LiveCameraFeed({
                 </div>
 
                 {isEmergency && (
-                  <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-                    <div className="bg-destructive/90 text-white px-6 py-3 rounded-xl shadow-2xl animate-pulse-alert backdrop-blur">
-                      <div className="flex items-center gap-3">
-                        <AlertTriangle className="h-7 w-7" />
-                        <div>
-                          <p className="text-base font-bold font-formal tracking-wide">
-                            {aiResult?.primaryProblem === 'seizure' ? 'SEIZURE DETECTED' :
-                             aiResult?.primaryProblem === 'labored_breathing' ? 'RESPIRATORY ALERT' :
-                             'FALL DETECTED'}
-                          </p>
-                          <p className="text-[10px] opacity-80">Immediate response required — notifying contacts</p>
-                        </div>
+                  <div className="absolute top-2 left-2 z-20">
+                    <div className="bg-destructive/90 text-white px-3 py-1.5 rounded-lg shadow-lg animate-pulse-alert backdrop-blur text-xs">
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4" />
+                        <span className="font-bold font-formal">
+                          {aiResult?.primaryProblem === 'seizure' ? 'SEIZURE' :
+                           aiResult?.primaryProblem === 'labored_breathing' ? 'RESPIRATORY' :
+                           'FALL DETECTED'}
+                        </span>
                       </div>
                     </div>
                   </div>
