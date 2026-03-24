@@ -351,5 +351,5 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     return () => { stopCamera(); };
   }, [stopCamera]);
 
-  return { isLoading, isRunning, error, currentPose, startCamera, startWithVideoSource, stopCamera };
+  return { isLoading, isRunning, error, currentPose, startCamera, startWithVideoSource, stopCamera, setEmergencyOverride };
 }
