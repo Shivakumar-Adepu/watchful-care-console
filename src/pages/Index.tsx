@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Activity } from 'lucide-react';
+import { Activity, HeartPulse } from 'lucide-react';
 import { Header } from '@/components/dashboard/Header';
 import { StatusCards } from '@/components/dashboard/StatusCards';
 import { LiveCameraFeed } from '@/components/dashboard/LiveCameraFeed';
@@ -47,19 +47,18 @@ const Index = () => {
   }, [createAlert]);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen" style={{ background: 'var(--gradient-surface)' }}>
       <Header />
       <PageTransition>
         <main className="container mx-auto px-4 py-6">
+          {/* Page Header */}
           <motion.div variants={staggerItem} className="mb-6 flex items-center gap-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20">
-                <Activity className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold font-formal gradient-text">Command Center</h2>
-                <p className="text-xs text-muted-foreground">Multi-AI patient monitoring • Fall • Seizure • Respiratory • Vitals</p>
-              </div>
+            <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20">
+              <Activity className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold font-formal gradient-text">Command Center</h2>
+              <p className="text-[10px] text-muted-foreground">Real-time AI patient monitoring</p>
             </div>
             <div className="h-px flex-1 bg-gradient-to-r from-border to-transparent" />
             <Badge variant="outline" className="text-[10px] border-success/30 text-success gap-1">
@@ -68,6 +67,7 @@ const Index = () => {
             </Badge>
           </motion.div>
 
+          {/* Status Cards */}
           <motion.section variants={staggerItem} className="mb-6">
             <StatusCards
               patientsMonitored={patientsMonitored}
@@ -76,7 +76,9 @@ const Index = () => {
             />
           </motion.section>
 
+          {/* Main Content Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Left: Camera + QR + Vitals */}
             <motion.div variants={staggerItem} className="lg:col-span-2 space-y-5">
               <LiveCameraFeed
                 currentStatus={currentStatus}
@@ -94,12 +96,14 @@ const Index = () => {
               <VitalsChart vitals={vitals} currentStatus={currentStatus} />
             </motion.div>
 
+            {/* Right: Alerts + Timeline */}
             <motion.div variants={staggerItem} className="space-y-4">
               <AlertLog alerts={alerts} />
               <PatientTimeline sessionId={mobileSessionId} roomNumber="ICU-101" compact />
             </motion.div>
           </div>
 
+          {/* Emergency Alert Log */}
           <motion.section variants={staggerItem} className="mt-6">
             <EmergencyAlertLog />
           </motion.section>

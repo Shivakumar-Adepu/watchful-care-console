@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Camera, Users, Plus, X, Wifi, Monitor } from 'lucide-react';
+import { Camera, Users, Plus, X, Wifi, Monitor, AlertTriangle } from 'lucide-react';
 import { Header } from '@/components/dashboard/Header';
 import { EmergencyAlertLog } from '@/components/dashboard/EmergencyAlertLog';
 import { NotificationContacts } from '@/components/dashboard/NotificationContacts';
@@ -39,16 +39,17 @@ function PatientMonitorCard({ feed, onRemove, onAIResult }: { feed: PatientFeed;
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.97 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.97 }}
+      initial={{ opacity: 0, scale: 0.97, y: 10 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97, y: -10 }}
       transition={{ duration: 0.3 }}
       className="space-y-3"
     >
-      <Card className="border border-border shadow-sm">
-        <CardHeader className="pb-2 px-4 pt-3">
+      <Card className="border border-border shadow-sm overflow-hidden">
+        <CardHeader className="pb-2 px-4 pt-3 bg-muted/30">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full bg-primary animate-status-pulse" />
               <Badge variant="outline" className="text-[10px] font-mono">
                 {feed.roomNumber}
               </Badge>
@@ -57,7 +58,7 @@ function PatientMonitorCard({ feed, onRemove, onAIResult }: { feed: PatientFeed;
                 {isMobileConnected ? 'Live' : 'Waiting'}
               </Badge>
             </div>
-            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => onRemove(feed.id)}>
+            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => onRemove(feed.id)}>
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -75,11 +76,6 @@ function PatientMonitorCard({ feed, onRemove, onAIResult }: { feed: PatientFeed;
             mobileUrl={mobileUrl}
             isMobileConnected={isMobileConnected}
             lastSeenAt={lastSeenAt}
-          />
-          <PatientTimeline
-            sessionId={feed.sessionId}
-            roomNumber={feed.roomNumber}
-            compact
           />
         </CardContent>
       </Card>
@@ -120,28 +116,28 @@ const AlertLogPage = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen" style={{ background: 'var(--gradient-surface)' }}>
       <Header />
       <PageTransition>
         <main className="container mx-auto px-4 py-6 space-y-6">
+          {/* Multi-Patient Monitoring Section */}
           <motion.section variants={staggerItem}>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20">
                   <Camera className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-formal font-bold gradient-text">Multi-Patient AI Monitoring</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Fall • Seizure • Respiratory • rPPG Vitals • Behavioral Analysis
+                  <h2 className="text-lg font-formal font-bold gradient-text">Multi-Patient Monitoring</h2>
+                  <p className="text-[10px] text-muted-foreground">
+                    Each feed has its own AI engine & QR mobile connector
                   </p>
                 </div>
-                <div className="h-px flex-1 bg-gradient-to-r from-border to-transparent ml-3" />
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-[10px] font-mono gap-1">
                   <Users className="h-3 w-3" />
-                  {feeds.length} Feed{feeds.length > 1 ? 's' : ''}
+                  {feeds.length} Patient{feeds.length > 1 ? 's' : ''}
                 </Badge>
                 <Button
                   variant="default"
@@ -167,6 +163,7 @@ const AlertLogPage = () => {
             </div>
           </motion.section>
 
+          {/* CCTV Integration */}
           <motion.section variants={staggerItem}>
             <div className="flex items-center gap-3 mb-4">
               <div className="p-2.5 rounded-xl bg-accent/10 border border-accent/20">
@@ -174,9 +171,8 @@ const AlertLogPage = () => {
               </div>
               <div>
                 <h2 className="text-lg font-formal font-bold gradient-text">CCTV Integration</h2>
-                <p className="text-xs text-muted-foreground">Connect hospital IP cameras</p>
+                <p className="text-[10px] text-muted-foreground">Connect hospital IP cameras</p>
               </div>
-              <div className="h-px flex-1 bg-gradient-to-r from-border to-transparent ml-3" />
             </div>
             <div className="max-w-2xl">
               <CCTVConnector
@@ -186,13 +182,13 @@ const AlertLogPage = () => {
             </div>
           </motion.section>
 
+          {/* Emergency Alerts + Contacts */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <motion.div variants={staggerItem} className="lg:col-span-2">
               <EmergencyAlertLog />
             </motion.div>
-            <motion.div variants={staggerItem} className="space-y-4">
+            <motion.div variants={staggerItem}>
               <NotificationContacts />
-              <PatientTimeline />
             </motion.div>
           </div>
         </main>

@@ -34,15 +34,9 @@ interface UsePoseDetectionOptions {
   fallThreshold?: number;
 }
 
-// ── Shared singleton for MediaPipe Pose ──
-let sharedPosePromise: Promise<PoseInstance> | null = null;
-let sharedPose: PoseInstance | null = null;
-
-function getOrCreatePose(): Promise<PoseInstance> {
-  if (sharedPose) return Promise.resolve(sharedPose);
-  if (sharedPosePromise) return sharedPosePromise;
-
-  sharedPosePromise = (async () => {
+// ── Per-instance pose creation (avoids shared callback conflicts) ──
+function createPoseInstance(): Promise<PoseInstance> {
+  return new Promise(async (resolve, reject) => {
     try {
       const pose = new Pose({
         locateFile: (file: string) => `/mediapipe/pose/${file}`,
@@ -58,23 +52,14 @@ function getOrCreatePose(): Promise<PoseInstance> {
       });
 
       await pose.initialize();
-      sharedPose = pose;
-      return pose;
+      resolve(pose);
     } catch (err) {
-      // Reset so next call retries
-      sharedPosePromise = null;
-      sharedPose = null;
-      throw err;
+      reject(err);
     }
-  })();
-
-  return sharedPosePromise;
+  });
 }
 
-// Eagerly start loading on module import
-getOrCreatePose().catch(() => {
-  sharedPosePromise = null;
-});
+export { POSE_CONNECTIONS };
 
 export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
   const { onFallDetected, onPoseUpdate, fallThreshold = 45 } = options;
@@ -89,34 +74,26 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentPose, setCurrentPose] = useState<PoseDetectionResult>({
-    landmarks: null,
-    isFallDetected: false,
-    isPersonDetected: false,
-    confidence: 0,
-    movementScore: 0,
-    torsoAngle: 0,
+    landmarks: null, isFallDetected: false, isPersonDetected: false,
+    confidence: 0, movementScore: 0, torsoAngle: 0,
   });
 
   const fallDetectedRef = useRef(false);
   const lastFallTimeRef = useRef(0);
+  
+  // Store callbacks in refs so onResults closure always has latest
+  const onFallDetectedRef = useRef(onFallDetected);
+  const onPoseUpdateRef = useRef(onPoseUpdate);
+  useEffect(() => { onFallDetectedRef.current = onFallDetected; }, [onFallDetected]);
+  useEffect(() => { onPoseUpdateRef.current = onPoseUpdate; }, [onPoseUpdate]);
 
   const calculateTorsoAngle = useCallback((landmarks: PoseLandmark[]): number => {
     if (!landmarks || landmarks.length < 33) return 0;
-    const leftShoulder = landmarks[11];
-    const rightShoulder = landmarks[12];
-    const leftHip = landmarks[23];
-    const rightHip = landmarks[24];
-    if (
-      (leftShoulder.visibility || 0) < 0.5 ||
-      (rightShoulder.visibility || 0) < 0.5 ||
-      (leftHip.visibility || 0) < 0.5 ||
-      (rightHip.visibility || 0) < 0.5
-    ) return 0;
-    const midShoulder = { x: (leftShoulder.x + rightShoulder.x) / 2, y: (leftShoulder.y + rightShoulder.y) / 2 };
-    const midHip = { x: (leftHip.x + rightHip.x) / 2, y: (leftHip.y + rightHip.y) / 2 };
-    const dx = midShoulder.x - midHip.x;
-    const dy = midShoulder.y - midHip.y;
-    return Math.abs(Math.atan2(dx, -dy) * (180 / Math.PI));
+    const lS = landmarks[11], rS = landmarks[12], lH = landmarks[23], rH = landmarks[24];
+    if ((lS.visibility || 0) < 0.5 || (rS.visibility || 0) < 0.5 || (lH.visibility || 0) < 0.5 || (rH.visibility || 0) < 0.5) return 0;
+    const mS = { x: (lS.x + rS.x) / 2, y: (lS.y + rS.y) / 2 };
+    const mH = { x: (lH.x + rH.x) / 2, y: (lH.y + rH.y) / 2 };
+    return Math.abs(Math.atan2(mS.x - mH.x, -(mS.y - mH.y)) * (180 / Math.PI));
   }, []);
 
   const calculateMovementScore = useCallback((landmarks: PoseLandmark[]): number => {
@@ -124,8 +101,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     previousLandmarksRef.current = landmarks;
     if (!previous || previous.length !== landmarks.length) return 0;
     const totalDelta = landmarks.reduce((sum, lm, i) => {
-      const dx = lm.x - previous[i].x;
-      const dy = lm.y - previous[i].y;
+      const dx = lm.x - previous[i].x, dy = lm.y - previous[i].y;
       return sum + Math.sqrt(dx * dx + dy * dy);
     }, 0);
     return Math.min(totalDelta / landmarks.length * 10, 1);
@@ -136,47 +112,92 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     const nose = landmarks[0];
     const torsoAngle = calculateTorsoAngle(landmarks);
     const midShoulderY = (landmarks[11].y + landmarks[12].y) / 2;
+    const midHipY = (landmarks[23].y + landmarks[24].y) / 2;
+    const ankleY = Math.max(landmarks[27]?.y || 0, landmarks[28]?.y || 0);
+    
     const isTorsoHorizontal = torsoAngle > fallThreshold;
     const isShouldersLow = midShoulderY > 0.55;
     const isNoseLow = nose.y > 0.6;
-    return isTorsoHorizontal && (isShouldersLow || isNoseLow);
+    // Additional: hip close to ankles (lying flat)
+    const isHipNearAnkles = ankleY > 0 && Math.abs(midHipY - ankleY) < 0.15;
+    // Head below shoulders
+    const isHeadBelowShoulders = nose.y > midShoulderY + 0.05;
+    
+    return isTorsoHorizontal && (isShouldersLow || isNoseLow || (isHipNearAnkles && isHeadBelowShoulders));
   }, [calculateTorsoAngle, fallThreshold]);
 
   const drawSkeleton = useCallback((ctx: CanvasRenderingContext2D, landmarks: PoseLandmark[], isFall: boolean) => {
     const width = ctx.canvas.width;
     const height = ctx.canvas.height;
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+    
+    // Dark medical-grade background
+    ctx.fillStyle = '#0a0f1e';
     ctx.fillRect(0, 0, width, height);
+    
+    // Subtle grid
+    ctx.strokeStyle = 'rgba(59,130,246,0.04)';
+    ctx.lineWidth = 0.5;
+    for (let x = 0; x < width; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+    for (let y = 0; y < height; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+
     const pixelLandmarks = landmarks.map(lm => ({ x: lm.x * width, y: lm.y * height, z: lm.z, visibility: lm.visibility }));
-    const skeletonColor = isFall ? '#ef4444' : '#22c55e';
-    const jointColor = isFall ? '#dc2626' : '#16a34a';
-    ctx.strokeStyle = skeletonColor;
-    ctx.lineWidth = 3;
+    const color = isFall ? [239, 68, 68] : [34, 197, 94];
+    const glowStr = isFall ? 'rgba(239,68,68,' : 'rgba(34,197,94,';
+
     ctx.lineCap = 'round';
-    ctx.shadowColor = skeletonColor;
-    ctx.shadowBlur = 10;
-    POSE_CONNECTIONS.forEach(([startIdx, endIdx]) => {
-      const start = pixelLandmarks[startIdx];
-      const end = pixelLandmarks[endIdx];
-      if ((start.visibility || 0) > 0.5 && (end.visibility || 0) > 0.5) {
-        ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
-      }
+    ctx.lineJoin = 'round';
+
+    // Draw connections with glow
+    POSE_CONNECTIONS.forEach(([s, e]) => {
+      const start = pixelLandmarks[s], end = pixelLandmarks[e];
+      if ((start.visibility || 0) < 0.4 || (end.visibility || 0) < 0.4) return;
+      
+      // Outer glow
+      ctx.strokeStyle = `${glowStr}0.12)`;
+      ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
+      
+      // Inner line
+      ctx.strokeStyle = `${glowStr}0.9)`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
     });
-    ctx.shadowBlur = 15;
-    pixelLandmarks.forEach((lm, idx) => {
-      if ((lm.visibility || 0) > 0.5) {
-        ctx.beginPath();
-        const radius = [0, 11, 12, 23, 24, 13, 14, 25, 26].includes(idx) ? 8 : 5;
-        ctx.arc(lm.x, lm.y, radius, 0, 2 * Math.PI);
-        ctx.fillStyle = jointColor;
-        ctx.fill();
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
+
+    // Draw landmarks
+    pixelLandmarks.forEach((point, idx) => {
+      if ((point.visibility || 0) < 0.4) return;
+      const isMajor = [0, 11, 12, 23, 24, 13, 14, 25, 26].includes(idx);
+      const r = isMajor ? 6 : 3.5;
+
+      // Glow ring
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, r + 4, 0, 2 * Math.PI);
+      ctx.fillStyle = `${glowStr}0.12)`;
+      ctx.fill();
+
+      // Main dot
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, r, 0, 2 * Math.PI);
+      ctx.fillStyle = `rgb(${color.join(',')})`;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     });
-    ctx.shadowBlur = 0;
+
+    // HUD
+    ctx.fillStyle = 'rgba(148,163,184,0.5)';
+    ctx.font = '10px Orbitron, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`LANDMARKS: ${landmarks.length}`, 10, 18);
+    
+    if (isFall) {
+      ctx.fillStyle = 'rgba(239,68,68,0.95)';
+      ctx.font = 'bold 14px Orbitron, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠ FALL DETECTED', width / 2, 30);
+    }
   }, []);
 
   const onResults = useCallback((results: Results) => {
@@ -184,56 +205,59 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
     const isPersonDetected = !!results.poseLandmarks?.length;
-    let isFallDetected = false;
-    let confidence = 0;
-    let movementScore = 0;
-    let torsoAngle = 0;
+    let isFallDetected = false, confidence = 0, movementScore = 0, torsoAngle = 0;
+
     if (isPersonDetected && results.poseLandmarks) {
       const landmarks = results.poseLandmarks as PoseLandmark[];
-      confidence = landmarks.reduce((sum, lm) => sum + (lm.visibility || 0), 0) / landmarks.length;
+      confidence = landmarks.reduce((s, lm) => s + (lm.visibility || 0), 0) / landmarks.length;
       movementScore = calculateMovementScore(landmarks);
       torsoAngle = calculateTorsoAngle(landmarks);
       isFallDetected = detectFall(landmarks);
       drawSkeleton(ctx, landmarks, isFallDetected);
+      
       const now = Date.now();
       if (isFallDetected && !fallDetectedRef.current && now - lastFallTimeRef.current > 5000) {
         fallDetectedRef.current = true;
         lastFallTimeRef.current = now;
-        onFallDetected?.();
+        onFallDetectedRef.current?.();
         setTimeout(() => { fallDetectedRef.current = false; }, 3000);
       } else if (!isFallDetected) {
         fallDetectedRef.current = false;
       }
       const result: PoseDetectionResult = { landmarks, isFallDetected, isPersonDetected: true, confidence, movementScore, torsoAngle };
       setCurrentPose(result);
-      onPoseUpdate?.(result);
+      onPoseUpdateRef.current?.(result);
     } else {
       previousLandmarksRef.current = null;
-      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '16px Times New Roman, serif';
+      const w = ctx.canvas.width, h = ctx.canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#0a0f1e';
+      ctx.fillRect(0, 0, w, h);
+      // Grid
+      ctx.strokeStyle = 'rgba(59,130,246,0.04)';
+      ctx.lineWidth = 0.5;
+      for (let x = 0; x < w; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y < h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(148,163,184,0.5)';
+      ctx.font = '13px Orbitron, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('No person detected', ctx.canvas.width / 2, ctx.canvas.height / 2);
+      ctx.fillText('Scanning for person...', w / 2, h / 2);
       const result: PoseDetectionResult = { landmarks: null, isFallDetected: false, isPersonDetected: false, confidence: 0, movementScore: 0, torsoAngle: 0 };
       setCurrentPose(result);
-      onPoseUpdate?.(result);
+      onPoseUpdateRef.current?.(result);
     }
-  }, [calculateMovementScore, calculateTorsoAngle, detectFall, drawSkeleton, onFallDetected, onPoseUpdate]);
+  }, [calculateMovementScore, calculateTorsoAngle, detectFall, drawSkeleton]);
 
-  // Start camera — parallelizes model init + getUserMedia for fast startup
   const startCamera = useCallback(async (videoElement: HTMLVideoElement, canvasElement: HTMLCanvasElement) => {
     videoRef.current = videoElement;
     canvasRef.current = canvasElement;
-
     setIsLoading(true);
     setError(null);
 
     try {
-      // Run model loading and camera access in PARALLEL
+      // Create a dedicated pose instance per camera (no shared conflicts)
       const [pose, stream] = await Promise.all([
-        getOrCreatePose(),
+        createPoseInstance(),
         videoElement.srcObject
           ? Promise.resolve(videoElement.srcObject as MediaStream)
           : navigator.mediaDevices.getUserMedia({
@@ -252,13 +276,10 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       }
 
       await videoElement.play().catch(e => console.warn('Video play failed:', e));
-
-      // Wait for video data
       if (videoElement.readyState < 2) {
         await new Promise<void>((resolve) => { videoElement.onloadeddata = () => resolve(); });
       }
 
-      // Process frames
       let processing = false;
       const processFrame = async () => {
         if (poseRef.current && videoElement.readyState >= 2 && !processing) {
@@ -284,7 +305,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     canvasRef.current = canvasElement;
     setIsLoading(true);
     try {
-      const pose = await getOrCreatePose();
+      const pose = await createPoseInstance();
       poseRef.current = pose;
       pose.onResults(onResults);
 
@@ -309,16 +330,17 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
 
   const stopCamera = useCallback(() => {
     if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+    if (poseRef.current) {
+      try { poseRef.current.close(); } catch {}
+      poseRef.current = null;
+    }
     previousLandmarksRef.current = null;
     setIsRunning(false);
   }, []);
 
   useEffect(() => {
-    return () => {
-      stopCamera();
-      // Don't close shared pose — it's reused
-    };
+    return () => { stopCamera(); };
   }, [stopCamera]);
 
-  return { isLoading, isRunning, error, currentPose, startCamera, startWithVideoSource, stopCamera, initializePose: () => getOrCreatePose() };
+  return { isLoading, isRunning, error, currentPose, startCamera, startWithVideoSource, stopCamera };
 }

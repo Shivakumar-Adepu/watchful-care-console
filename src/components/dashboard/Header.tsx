@@ -16,10 +16,9 @@ import { cn } from '@/lib/utils';
 
 const navLinks = [
   { to: '/', label: 'Dashboard', icon: Home },
-  { to: '/alerts', label: 'Alerts', icon: AlertTriangle },
+  { to: '/alerts', label: 'Monitoring', icon: AlertTriangle },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/band-straps', label: 'Wearables', icon: Watch },
-  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export function Header() {
@@ -33,12 +32,12 @@ export function Header() {
   }, []);
 
   return (
-    <header className="border-b border-border bg-card/90 backdrop-blur-xl sticky top-0 z-50 shadow-sm">
+    <header className="border-b border-border bg-card/95 backdrop-blur-xl sticky top-0 z-50 shadow-sm">
       <div className="h-[2px] w-full" style={{ background: 'var(--gradient-primary)' }} />
       
-      <div className="container mx-auto px-4 py-2.5">
+      <div className="container mx-auto px-4 py-2">
         <div className="flex items-center justify-between">
-          {/* Logo */}
+          {/* Left: Logo + Mobile menu */}
           <div className="flex items-center gap-3">
             <Sheet>
               <SheetTrigger asChild>
@@ -69,6 +68,17 @@ export function Header() {
                       {link.label}
                     </Link>
                   ))}
+                  <Link
+                    to="/settings"
+                    className={cn(
+                      'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all mt-4 border-t border-border pt-4',
+                      location.pathname === '/settings'
+                        ? 'bg-primary/10 text-primary font-medium'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                  >
+                    <Settings className="h-4 w-4" /> Settings
+                  </Link>
                 </nav>
               </SheetContent>
             </Sheet>
@@ -87,7 +97,7 @@ export function Header() {
             </Link>
           </div>
 
-          {/* Desktop Nav */}
+          {/* Center: Desktop Nav */}
           <nav className="hidden md:flex items-center gap-0.5 p-1 rounded-xl bg-muted/50 border border-border">
             {navLinks.map(link => (
               <Link
@@ -106,7 +116,7 @@ export function Header() {
             ))}
           </nav>
 
-          {/* Right side */}
+          {/* Right: Theme + Clock + User */}
           <div className="flex items-center gap-2">
             <ThemeToggle />
             
