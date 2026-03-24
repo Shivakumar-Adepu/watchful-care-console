@@ -42,7 +42,22 @@ export function useAdvancedAIDetection() {
       seizureScore: 0, fallScore: 0, breathingScore: 0, deliriumScore: 0, isEmergency: false,
     };
 
-    if (!pose.landmarks || pose.landmarks.length < 33) return empty;
+    if (!pose.landmarks || pose.landmarks.length < 33) {
+      // Reset all history when no person detected to avoid stale data
+      landmarkHistory.current = [];
+      chestYHistory.current = [];
+      wristDeltaHistory.current = [];
+      headDeltaHistory.current = [];
+      hipYHistory.current = [];
+      shoulderYHistory.current = [];
+      prevLandmarks.current = null;
+      fallConfirmedFrames.current = 0;
+      return empty;
+    }
+
+    // Check average visibility — if most landmarks are low confidence, skip analysis
+    const avgVisibility = pose.landmarks.reduce((s, lm) => s + (lm.visibility ?? 0), 0) / pose.landmarks.length;
+    if (avgVisibility < 0.4) return empty;
 
     const lm = pose.landmarks;
     landmarkHistory.current.push([...lm]);
@@ -155,7 +170,7 @@ export function useAdvancedAIDetection() {
         seizureScore = Math.min((directionChanges / 18) * (avgAmplitude * 30), 1);
       }
     }
-    if (seizureScore > 0.65) problems.push('seizure');
+    if (seizureScore > 0.8) problems.push('seizure');
     details.seizureTremor = seizureScore.toFixed(2);
 
     // === 3. RESPIRATORY ANALYSIS ===

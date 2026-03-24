@@ -120,36 +120,7 @@ export function useMockAI() {
     return () => clearInterval(vitalsInterval);
   }, []);
 
-  // Simulate random movement alerts
-  useEffect(() => {
-    const movementInterval = setInterval(() => {
-      if (Math.random() > 0.6) {
-        addAlert('movement');
-      } else {
-        addAlert('normal');
-      }
-    }, 8000);
-
-    return () => clearInterval(movementInterval);
-  }, [addAlert]);
-
-  // Simulate fall detection every 60 seconds (CNN-LSTM simulation)
-  useEffect(() => {
-    const fallInterval = setInterval(() => {
-      addAlert('fall');
-      
-      // Auto-resolve after 10 seconds for demo
-      setTimeout(() => {
-        setState(prev => ({
-          ...prev,
-          currentStatus: 'normal',
-          activeAlerts: Math.max(0, prev.activeAlerts - 1),
-        }));
-      }, 10000);
-    }, 60000);
-
-    return () => clearInterval(fallInterval);
-  }, [addAlert]);
+  // No simulated alerts — real-time detection only from camera AI
 
   // System health fluctuation
   useEffect(() => {

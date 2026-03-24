@@ -229,11 +229,16 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       onPoseUpdateRef.current?.(result);
     } else {
       previousLandmarksRef.current = null;
+      // Only update "no person" state if it changed (prevents blinking)
+      setCurrentPose(prev => {
+        if (!prev.isPersonDetected) return prev;
+        return { landmarks: null, isFallDetected: false, isPersonDetected: false, confidence: 0, movementScore: 0, torsoAngle: 0 };
+      });
+      // Draw scanning screen only once (not every frame)
       const w = ctx.canvas.width, h = ctx.canvas.height;
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = '#0a0f1e';
       ctx.fillRect(0, 0, w, h);
-      // Grid
       ctx.strokeStyle = 'rgba(59,130,246,0.04)';
       ctx.lineWidth = 0.5;
       for (let x = 0; x < w; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
@@ -242,9 +247,6 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       ctx.font = '13px Orbitron, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('Scanning for person...', w / 2, h / 2);
-      const result: PoseDetectionResult = { landmarks: null, isFallDetected: false, isPersonDetected: false, confidence: 0, movementScore: 0, torsoAngle: 0 };
-      setCurrentPose(result);
-      onPoseUpdateRef.current?.(result);
     }
   }, [calculateMovementScore, calculateTorsoAngle, detectFall, drawSkeleton]);
 

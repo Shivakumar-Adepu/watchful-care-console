@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback } from 'react';
+import { useMemo, useState, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Activity, HeartPulse } from 'lucide-react';
 import { Header } from '@/components/dashboard/Header';
@@ -38,8 +38,15 @@ const Index = () => {
 
   const { remotePose, isMobileConnected, lastSeenAt } = useSkeletonHost(mobileSessionId);
 
+  const lastAlertTimeRef = useRef<number>(0);
+
   const handleAIResult = useCallback((result: AdvancedDetectionResult) => {
     if (result.isEmergency && result.problems.length > 0) {
+      const now = Date.now();
+      // Throttle: only create alerts every 15 seconds
+      if (now - lastAlertTimeRef.current < 15000) return;
+      lastAlertTimeRef.current = now;
+      
       const alertType = result.problems.includes('fall') ? 'Fall' as const :
                         result.problems.includes('seizure') ? 'Seizure' as const : 'Respiratory' as const;
       createAlert(alertType, result.confidence, 'ICU-101');
