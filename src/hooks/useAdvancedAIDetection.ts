@@ -147,6 +147,7 @@ export function useAdvancedAIDetection() {
     details.fallFrames = fallConfirmedFrames.current;
 
     // === 2. SEIZURE DETECTION ===
+    // Requires sustained rapid oscillation of wrists — normal gestures won't trigger
     let seizureScore = 0;
     if (prevLandmarks.current) {
       const wristDelta = (
@@ -158,8 +159,8 @@ export function useAdvancedAIDetection() {
       wristDeltaHistory.current.push(wristDelta);
       if (wristDeltaHistory.current.length > 60) wristDeltaHistory.current.shift();
 
-      if (wristDeltaHistory.current.length > 20) {
-        const recent = wristDeltaHistory.current.slice(-20);
+      if (wristDeltaHistory.current.length > 30) {
+        const recent = wristDeltaHistory.current.slice(-30);
         let directionChanges = 0;
         for (let i = 2; i < recent.length; i++) {
           const d1 = recent[i] - recent[i-1];
@@ -167,10 +168,12 @@ export function useAdvancedAIDetection() {
           if (d1 * d2 < 0) directionChanges++;
         }
         const avgAmplitude = recent.reduce((s, v) => s + v, 0) / recent.length;
-        seizureScore = Math.min((directionChanges / 18) * (avgAmplitude * 30), 1);
+        // Much stricter: need both high frequency oscillation AND large amplitude
+        seizureScore = Math.min((directionChanges / 25) * (avgAmplitude * 20), 1);
       }
     }
-    if (seizureScore > 0.8) problems.push('seizure');
+    // Very high threshold — only true seizure-like tremors
+    if (seizureScore > 0.9) problems.push('seizure');
     details.seizureTremor = seizureScore.toFixed(2);
 
     // === 3. RESPIRATORY ANALYSIS ===
