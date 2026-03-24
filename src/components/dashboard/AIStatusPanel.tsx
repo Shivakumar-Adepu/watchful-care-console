@@ -109,6 +109,19 @@ export function AIStatusPanel({ result, compact = false }: AIStatusPanelProps) {
           ))}
         </div>
 
+        {/* Bed boundary status */}
+        {result.bedBoundary?.bedRegion && (
+          <div className={cn(
+            'flex items-center gap-2 text-[9px] px-2 py-1.5 rounded-lg border',
+            result.bedBoundary.inBed 
+              ? 'border-success/20 bg-success/5 text-success' 
+              : 'border-warning/30 bg-warning/5 text-warning'
+          )}>
+            <Eye className="h-3 w-3" />
+            <span className="font-medium">{result.bedBoundary.inBed ? 'Patient in bed zone' : '⚠ Patient outside bed zone'}</span>
+          </div>
+        )}
+
         {result.problems.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-2 border-t border-border">
             {result.problems.map(p => {
