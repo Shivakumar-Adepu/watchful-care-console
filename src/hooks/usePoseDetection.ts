@@ -328,8 +328,11 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       pose.onResults(onResults);
 
       let processing = false;
-      const processFrame = async () => {
-        if (poseRef.current && videoElement.readyState >= 2 && !processing) {
+      let lastFrameTime = 0;
+      const FRAME_INTERVAL = 66;
+      const processFrame = async (timestamp: number) => {
+        if (timestamp - lastFrameTime >= FRAME_INTERVAL && poseRef.current && videoElement.readyState >= 2 && !processing) {
+          lastFrameTime = timestamp;
           processing = true;
           try { await poseRef.current.send({ image: videoElement }); } catch (e) { console.warn('Frame error:', e); }
           processing = false;
