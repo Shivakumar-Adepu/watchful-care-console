@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback } from 'react';
+import { useMemo, useState, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Activity, HeartPulse } from 'lucide-react';
 import { Header } from '@/components/dashboard/Header';
