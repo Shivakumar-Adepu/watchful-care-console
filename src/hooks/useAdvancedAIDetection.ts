@@ -224,8 +224,8 @@ export function useAdvancedAIDetection() {
         const recent = headDeltaHistory.current.slice(-30);
         const avgMovement = recent.reduce((s, v) => s + v, 0) / recent.length;
         const variance = recent.reduce((s, v) => s + Math.pow(v - avgMovement, 2), 0) / recent.length;
-        deliriumScore = Math.min(variance * 5000, 1);
-        if (deliriumScore > 0.6) problems.push('delirium');
+        deliriumScore = Math.min(variance * 3000, 1);
+        if (deliriumScore > 0.85) problems.push('delirium');
       }
     }
 
