@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { NotificationContacts } from '@/components/dashboard/NotificationContacts';
 import { Bell, BellOff, Mail, Smartphone, AlertTriangle, Brain, Wind, Save, Settings as SettingsIcon } from 'lucide-react';
 import { PageTransition, staggerItem } from '@/components/PageTransition';
 import { motion } from 'framer-motion';
@@ -61,7 +62,6 @@ export default function Settings() {
     setSaving(false);
   };
 
-  // Request browser notification permission
   useEffect(() => {
     if (pushAlerts && 'Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
@@ -69,82 +69,90 @@ export default function Settings() {
   }, [pushAlerts]);
 
   return (
-    <div className="min-h-screen grid-bg" style={{ background: 'var(--gradient-surface)' }}>
+    <div className="min-h-screen" style={{ background: 'var(--gradient-surface)' }}>
       <Header />
       <PageTransition>
-        <main className="container mx-auto px-4 py-6 max-w-2xl">
+        <main className="container mx-auto px-4 py-6 max-w-3xl">
           <motion.div variants={staggerItem} className="mb-6 flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-primary/10 neon-border">
+            <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20">
               <SettingsIcon className="h-5 w-5 text-primary" />
             </div>
             <h2 className="text-xl font-bold font-formal gradient-text">Settings</h2>
           </motion.div>
 
-          <div className="space-y-4">
-            <Card className="glass-card neon-border border-0">
-              <CardHeader>
-                <CardTitle className="font-formal text-sm flex items-center gap-2">
-                  {muted ? <BellOff className="h-4 w-4 text-destructive" /> : <Bell className="h-4 w-4 text-primary" />}
-                  Master Control
-                </CardTitle>
-                <CardDescription className="text-xs">Mute all system alerts</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="mute-all" className="text-sm">Mute All</Label>
-                  <Switch id="mute-all" checked={muted} onCheckedChange={setMuted} />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="glass-card neon-border border-0">
-              <CardHeader>
-                <CardTitle className="font-formal text-sm">Confidence Thresholds</CardTitle>
-                <CardDescription className="text-xs">Minimum confidence to trigger alerts</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                {[
-                  { label: 'Fall Detection', icon: AlertTriangle, color: 'text-destructive', value: fallThreshold, set: setFallThreshold },
-                  { label: 'Seizure Detection', icon: Brain, color: 'text-warning', value: seizureThreshold, set: setSeizureThreshold },
-                  { label: 'Respiratory Distress', icon: Wind, color: 'text-primary', value: respiratoryThreshold, set: setRespiratoryThreshold },
-                ].map(item => (
-                  <div key={item.label} className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label className="flex items-center gap-2 text-xs">
-                        <item.icon className={`h-3.5 w-3.5 ${item.color}`} /> {item.label}
-                      </Label>
-                      <span className="text-xs font-mono text-primary">{Math.round(item.value * 100)}%</span>
-                    </div>
-                    <Slider value={[item.value * 100]} onValueChange={([v]) => item.set(v / 100)} min={50} max={99} step={1} />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Left column: Alert settings */}
+            <div className="space-y-4">
+              <Card className="border border-border shadow-sm">
+                <CardHeader className="pb-3">
+                  <CardTitle className="font-formal text-sm flex items-center gap-2">
+                    {muted ? <BellOff className="h-4 w-4 text-destructive" /> : <Bell className="h-4 w-4 text-primary" />}
+                    Master Control
+                  </CardTitle>
+                  <CardDescription className="text-xs">Mute all system alerts</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="mute-all" className="text-sm">Mute All</Label>
+                    <Switch id="mute-all" checked={muted} onCheckedChange={setMuted} />
                   </div>
-                ))}
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
 
-            <Card className="glass-card neon-border border-0">
-              <CardHeader>
-                <CardTitle className="font-formal text-sm">Delivery Methods</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="email-alerts" className="flex items-center gap-2 text-sm">
-                    <Mail className="h-3.5 w-3.5 text-primary" /> Email
-                  </Label>
-                  <Switch id="email-alerts" checked={emailAlerts} onCheckedChange={setEmailAlerts} />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="push-alerts" className="flex items-center gap-2 text-sm">
-                    <Smartphone className="h-3.5 w-3.5 text-primary" /> Browser Push
-                  </Label>
-                  <Switch id="push-alerts" checked={pushAlerts} onCheckedChange={setPushAlerts} />
-                </div>
-              </CardContent>
-            </Card>
+              <Card className="border border-border shadow-sm">
+                <CardHeader className="pb-3">
+                  <CardTitle className="font-formal text-sm">Confidence Thresholds</CardTitle>
+                  <CardDescription className="text-xs">Minimum confidence to trigger alerts</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  {[
+                    { label: 'Fall Detection', icon: AlertTriangle, color: 'text-destructive', value: fallThreshold, set: setFallThreshold },
+                    { label: 'Seizure Detection', icon: Brain, color: 'text-warning', value: seizureThreshold, set: setSeizureThreshold },
+                    { label: 'Respiratory Distress', icon: Wind, color: 'text-primary', value: respiratoryThreshold, set: setRespiratoryThreshold },
+                  ].map(item => (
+                    <div key={item.label} className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="flex items-center gap-2 text-xs">
+                          <item.icon className={`h-3.5 w-3.5 ${item.color}`} /> {item.label}
+                        </Label>
+                        <span className="text-xs font-mono text-primary">{Math.round(item.value * 100)}%</span>
+                      </div>
+                      <Slider value={[item.value * 100]} onValueChange={([v]) => item.set(v / 100)} min={50} max={99} step={1} />
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
 
-            <Button onClick={handleSave} disabled={saving || loading} className="w-full gap-2 neon-border bg-primary/10 text-primary hover:bg-primary/20">
-              <Save className="h-4 w-4" />
-              {saving ? 'Saving...' : 'Save Settings'}
-            </Button>
+              <Card className="border border-border shadow-sm">
+                <CardHeader className="pb-3">
+                  <CardTitle className="font-formal text-sm">Delivery Methods</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="email-alerts" className="flex items-center gap-2 text-sm">
+                      <Mail className="h-3.5 w-3.5 text-primary" /> Email Notifications
+                    </Label>
+                    <Switch id="email-alerts" checked={emailAlerts} onCheckedChange={setEmailAlerts} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="push-alerts" className="flex items-center gap-2 text-sm">
+                      <Smartphone className="h-3.5 w-3.5 text-primary" /> Browser Push
+                    </Label>
+                    <Switch id="push-alerts" checked={pushAlerts} onCheckedChange={setPushAlerts} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Button onClick={handleSave} disabled={saving || loading} className="w-full gap-2">
+                <Save className="h-4 w-4" />
+                {saving ? 'Saving...' : 'Save Settings'}
+              </Button>
+            </div>
+
+            {/* Right column: Notification Contacts */}
+            <div>
+              <NotificationContacts />
+            </div>
           </div>
         </main>
       </PageTransition>

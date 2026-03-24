@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 serve(async (req: Request) => {
@@ -21,10 +21,13 @@ serve(async (req: Request) => {
     }
 
     const supabase = createClient(supabaseUrl, supabaseKey);
-    const { alert_type, confidence, room_number, user_id } = await req.json();
+    const body = await req.json();
+    const { alert_type, confidence, room_number, user_id } = body;
+
+    console.log("Received alert request:", { alert_type, confidence, room_number, user_id });
 
     if (!alert_type || !user_id) {
-      return new Response(JSON.stringify({ error: "Missing required fields" }), {
+      return new Response(JSON.stringify({ error: "Missing required fields: alert_type and user_id" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -37,7 +40,12 @@ serve(async (req: Request) => {
       .eq("user_id", user_id)
       .eq("is_active", true);
 
-    if (contactsError) throw new Error(`Failed to fetch contacts: ${contactsError.message}`);
+    if (contactsError) {
+      console.error("Failed to fetch contacts:", contactsError);
+      throw new Error(`Failed to fetch contacts: ${contactsError.message}`);
+    }
+
+    console.log(`Found ${contacts?.length || 0} active contacts`);
 
     // Get notification settings
     const { data: settings } = await supabase
@@ -47,6 +55,7 @@ serve(async (req: Request) => {
       .single();
 
     if (settings?.muted) {
+      console.log("Notifications are muted for this user");
       return new Response(JSON.stringify({ success: true, message: "Notifications muted" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -58,6 +67,7 @@ serve(async (req: Request) => {
                       settings?.respiratory_threshold;
     
     if (threshold && confidence < threshold) {
+      console.log(`Confidence ${confidence} below threshold ${threshold}`);
       return new Response(JSON.stringify({ success: true, message: "Below threshold" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -79,7 +89,12 @@ serve(async (req: Request) => {
       .select()
       .single();
 
-    if (alertError) throw new Error(`Failed to create alert: ${alertError.message}`);
+    if (alertError) {
+      console.error("Failed to create alert:", alertError);
+      throw new Error(`Failed to create alert: ${alertError.message}`);
+    }
+
+    console.log("Alert created:", alertData.id);
 
     // Send emails via Resend
     const notifiedContacts: string[] = [];
@@ -87,6 +102,7 @@ serve(async (req: Request) => {
 
     if (resendApiKey && settings?.email_alerts && contacts && contacts.length > 0) {
       const emailContacts = contacts.filter((c: any) => c.email);
+      console.log(`Sending emails to ${emailContacts.length} contacts`);
 
       for (const contact of emailContacts) {
         try {
@@ -116,7 +132,7 @@ serve(async (req: Request) => {
                     </table>
                     <div style="margin-top:20px;padding:12px;background:#fff;border-radius:6px;border-left:4px solid #dc2626;">
                       <p style="margin:0;font-weight:bold;color:#991b1b;">Immediate Response Required</p>
-                      <p style="margin:8px 0 0;color:#6b7280;font-size:14px;">Dear ${contact.name}, please respond to this ${alert_type.toLowerCase()} alert immediately. Patient requires attention in ${room_number || "ICU-101"}.</p>
+                      <p style="margin:8px 0 0;color:#6b7280;font-size:14px;">Dear ${contact.name}, please respond to this ${alert_type.toLowerCase()} alert immediately. Patient requires attention in Room ${room_number || "ICU-101"}.</p>
                     </div>
                   </div>
                   <p style="text-align:center;color:#9ca3af;font-size:11px;margin-top:16px;">VitalsVision AI Patient Monitoring System</p>
@@ -125,48 +141,59 @@ serve(async (req: Request) => {
             }),
           });
 
+          const resBody = await res.text();
           if (res.ok) {
             notifiedContacts.push(`${contact.name} (${contact.email})`);
+            console.log(`Email sent to ${contact.email}`);
           } else {
-            const errBody = await res.text();
-            emailErrors.push(`${contact.email}: ${errBody}`);
-            console.error(`Resend error for ${contact.email}:`, errBody);
+            emailErrors.push(`${contact.email}: ${resBody}`);
+            console.error(`Resend error for ${contact.email}:`, resBody);
           }
         } catch (emailErr) {
-          emailErrors.push(`${contact.email}: ${emailErr}`);
-          console.error(`Email send failed for ${contact.email}:`, emailErr);
+          const errMsg = emailErr instanceof Error ? emailErr.message : String(emailErr);
+          emailErrors.push(`${contact.email}: ${errMsg}`);
+          console.error(`Email send failed for ${contact.email}:`, errMsg);
         }
       }
-    } else if (!resendApiKey) {
-      console.warn("RESEND_API_KEY not configured — skipping email delivery");
+    } else {
+      if (!resendApiKey) console.warn("RESEND_API_KEY not configured");
+      if (!settings?.email_alerts) console.warn("Email alerts disabled in settings");
+      if (!contacts?.length) console.warn("No active contacts found");
     }
 
     // Broadcast real-time notification
-    const channel = supabase.channel("emergency-broadcast");
-    await channel.send({
-      type: "broadcast",
-      event: "emergency_alert",
-      payload: {
-        alert_id: alertData.id,
-        alert_type,
-        confidence,
-        room_number,
-        is_high_priority: isHighPriority,
-        notified_contacts: notifiedContacts,
-        timestamp: new Date().toISOString(),
-      },
-    });
+    try {
+      const channel = supabase.channel("emergency-broadcast");
+      await channel.send({
+        type: "broadcast",
+        event: "emergency_alert",
+        payload: {
+          alert_id: alertData.id,
+          alert_type,
+          confidence,
+          room_number,
+          is_high_priority: isHighPriority,
+          notified_contacts: notifiedContacts,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } catch (broadcastErr) {
+      console.warn("Broadcast failed:", broadcastErr);
+    }
 
-    return new Response(
-      JSON.stringify({
-        success: true,
-        alert_id: alertData.id,
-        notified_contacts: notifiedContacts,
-        email_errors: emailErrors.length > 0 ? emailErrors : undefined,
-        message: `Alert created. ${notifiedContacts.length} contact(s) emailed.`,
-      }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    const response = {
+      success: true,
+      alert_id: alertData.id,
+      notified_contacts: notifiedContacts,
+      email_errors: emailErrors.length > 0 ? emailErrors : undefined,
+      message: `Alert created. ${notifiedContacts.length} contact(s) emailed.`,
+    };
+
+    console.log("Response:", response);
+
+    return new Response(JSON.stringify(response), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   } catch (error: unknown) {
     console.error("Error in send-alert-notification:", error);
     const errorMessage = error instanceof Error ? error.message : "Unknown error";
