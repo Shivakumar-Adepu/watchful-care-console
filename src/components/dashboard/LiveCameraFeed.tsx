@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, Shield, Wifi, Video, VideoOff, RotateCcw, Smartphone, AlertTriangle, Brain, Activity } from 'lucide-react';
+import { Camera, Shield, Wifi, Video, VideoOff, RotateCcw, AlertTriangle } from 'lucide-react';
 import * as mpPose from '@mediapipe/pose';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -33,11 +33,24 @@ function drawRemotePose(
   ctx.fillStyle = '#0a0f1e';
   ctx.fillRect(0, 0, w, h);
 
-  // Grid
   ctx.strokeStyle = 'rgba(59,130,246,0.04)';
   ctx.lineWidth = 0.5;
   for (let x = 0; x < w; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
   for (let y = 0; y < h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+  // Draw bed boundary if available
+  if (aiResult?.bedBoundary?.bedRegion) {
+    const bed = aiResult.bedBoundary.bedRegion;
+    ctx.strokeStyle = 'rgba(59,130,246,0.2)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(bed.left * w, bed.top * h, (bed.right - bed.left) * w, (bed.bottom - bed.top) * h);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(59,130,246,0.3)';
+    ctx.font = '9px Orbitron, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('BED ZONE', bed.left * w + 4, bed.top * h + 12);
+  }
 
   if (!landmarks?.length) {
     ctx.fillStyle = 'rgba(148,163,184,0.5)';
@@ -83,14 +96,20 @@ function drawRemotePose(
   ctx.font = '10px Orbitron, monospace';
   ctx.textAlign = 'left';
   ctx.fillText(`LANDMARKS: ${landmarks.length}`, 10, 18);
+  ctx.fillText(isEmergency ? '● ALERT' : '● NORMAL', 10, 30);
 
   if (aiResult) {
-    ctx.fillText(`HR: ${aiResult.estimatedHeartRate}bpm  SpO2: ${aiResult.estimatedSpO2}%`, 10, 32);
-    ctx.fillText(`RESP: ${aiResult.estimatedRespiratoryRate}/min`, 10, 44);
+    ctx.fillText(`HR: ${aiResult.estimatedHeartRate}bpm  SpO2: ${aiResult.estimatedSpO2}%`, 10, 44);
+    ctx.fillText(`RESP: ${aiResult.estimatedRespiratoryRate}/min`, 10, 56);
+    if (!aiResult.bedBoundary.inBed) {
+      ctx.fillStyle = 'rgba(251,191,36,0.9)';
+      ctx.font = 'bold 11px Orbitron, monospace';
+      ctx.fillText('⚠ OUT OF BED', 10, 70);
+    }
     if (aiResult.problems.length > 0) {
       ctx.fillStyle = 'rgba(239,68,68,0.95)';
       ctx.font = 'bold 12px Orbitron, monospace';
-      ctx.fillText(`⚠ ${aiResult.problems.map(p => p.toUpperCase().replace('_', ' ')).join(' • ')}`, 10, 60);
+      ctx.fillText(`⚠ ${aiResult.problems.map(p => p.toUpperCase().replace('_', ' ')).join(' • ')}`, 10, aiResult.bedBoundary.inBed ? 70 : 84);
     }
   }
 
@@ -120,14 +139,14 @@ export function LiveCameraFeed({
   const streamRef = useRef<MediaStream | null>(null);
   const emergencyOverrideRef = useRef<((val: boolean) => void) | null>(null);
 
-  const { analyze } = useAdvancedAIDetection();
+  const { analyze, reset: resetAI } = useAdvancedAIDetection();
 
   const handlePoseUpdate = useCallback((pose: PoseDetectionResult) => {
     const result = analyze(pose);
     setAiResult(result);
     onAIResult?.(result);
-    // Update skeleton color: green (normal) → red (any emergency)
-    emergencyOverrideRef.current?.(result.isEmergency);
+    // Only set emergency override when there are ACTUAL problems detected
+    emergencyOverrideRef.current?.(result.isEmergency && result.problems.length > 0);
     if (result.isEmergency && result.problems.includes('fall')) {
       onFallDetected?.();
       onStatusChange?.('fall');
@@ -142,7 +161,6 @@ export function LiveCameraFeed({
     fallThreshold: 50,
   });
 
-  // Keep ref in sync
   useEffect(() => {
     emergencyOverrideRef.current = setEmergencyOverride;
   }, [setEmergencyOverride]);
@@ -161,24 +179,26 @@ export function LiveCameraFeed({
   }, [mobileConnected, remotePose, analyze, onAIResult]);
 
   const isLive = mobileConnected || isRunning;
-  // Only show emergency overlay when confidence is high enough to avoid false positives
-  const isEmergency = (aiResult?.isEmergency && (aiResult?.confidence ?? 0) > 0.7) || (activePose.isFallDetected && activePose.confidence > 0.7);
+  const isEmergency = aiResult?.isEmergency && aiResult.problems.length > 0 && (aiResult.confidence ?? 0) > 0.5;
 
   const handleStartCamera = useCallback(async () => {
     if (!videoRef.current || !canvasRef.current) return;
+    resetAI(); // Clear stale data on new session
     try {
       await startCamera(videoRef.current, canvasRef.current);
       if (videoRef.current.srcObject) streamRef.current = videoRef.current.srcObject as MediaStream;
       setCameraMode('local');
     } catch (err) { console.error('Failed to start camera:', err); }
-  }, [startCamera]);
+  }, [startCamera, resetAI]);
 
   const handleStopCamera = useCallback(() => {
     stopCamera();
+    resetAI();
+    setAiResult(null);
     if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
     if (videoRef.current) videoRef.current.srcObject = null;
     setCameraMode('off');
-  }, [stopCamera]);
+  }, [stopCamera, resetAI]);
 
   const handleSwitchCamera = useCallback(async () => {
     if (!videoRef.current || !canvasRef.current) return;
@@ -196,7 +216,6 @@ export function LiveCameraFeed({
     }, 120);
   }, [facingMode, handleStopCamera, startCamera]);
 
-  // Draw remote pose on canvas
   useEffect(() => {
     if (!mobileConnected || !canvasRef.current) return;
     if (isRunning) handleStopCamera();
@@ -248,7 +267,7 @@ export function LiveCameraFeed({
                 </div>
                 <h3 className="text-sm font-formal font-semibold text-white/80">Start AI Monitoring</h3>
                 <p className="text-[10px] text-white/40 max-w-xs">
-                  Fall • Seizure • Respiratory • rPPG Vitals Analysis
+                  Fall • Seizure • Respiratory • Bed Boundary • Vitals
                 </p>
                 <Button onClick={handleStartCamera} className="gap-2 bg-primary hover:bg-primary/90" size="sm" disabled={isLoading}>
                   <Video className="h-4 w-4" />
@@ -286,9 +305,11 @@ export function LiveCameraFeed({
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="h-4 w-4" />
                         <span className="font-bold font-formal">
-                          {aiResult?.primaryProblem === 'seizure' ? 'SEIZURE' :
+                          {aiResult?.primaryProblem === 'fall' ? 'FALL DETECTED' :
+                           aiResult?.primaryProblem === 'seizure' ? 'SEIZURE' :
+                           aiResult?.primaryProblem === 'out_of_bed' ? 'OUT OF BED' :
                            aiResult?.primaryProblem === 'labored_breathing' ? 'RESPIRATORY' :
-                           'FALL DETECTED'}
+                           'ALERT'}
                         </span>
                       </div>
                     </div>

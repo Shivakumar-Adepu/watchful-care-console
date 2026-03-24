@@ -34,7 +34,6 @@ interface UsePoseDetectionOptions {
   fallThreshold?: number;
 }
 
-// ── Per-instance pose creation (avoids shared callback conflicts) ──
 function createPoseInstance(): Promise<PoseInstance> {
   return new Promise(async (resolve, reject) => {
     try {
@@ -81,7 +80,6 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
   const fallDetectedRef = useRef(false);
   const lastFallTimeRef = useRef(0);
   
-  // Store callbacks in refs so onResults closure always has latest
   const onFallDetectedRef = useRef(onFallDetected);
   const onPoseUpdateRef = useRef(onPoseUpdate);
   useEffect(() => { onFallDetectedRef.current = onFallDetected; }, [onFallDetected]);
@@ -118,35 +116,50 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     const isTorsoHorizontal = torsoAngle > fallThreshold;
     const isShouldersLow = midShoulderY > 0.55;
     const isNoseLow = nose.y > 0.6;
-    // Additional: hip close to ankles (lying flat)
     const isHipNearAnkles = ankleY > 0 && Math.abs(midHipY - ankleY) < 0.15;
-    // Head below shoulders
     const isHeadBelowShoulders = nose.y > midShoulderY + 0.05;
     
     return isTorsoHorizontal && (isShouldersLow || isNoseLow || (isHipNearAnkles && isHeadBelowShoulders));
   }, [calculateTorsoAngle, fallThreshold]);
 
+  // Emergency override: controlled by AI detection (true = red skeleton, false = green)
   const emergencyOverrideRef = useRef(false);
 
   const setEmergencyOverride = useCallback((val: boolean) => {
     emergencyOverrideRef.current = val;
   }, []);
 
-  const drawSkeleton = useCallback((ctx: CanvasRenderingContext2D, landmarks: PoseLandmark[], isFall: boolean) => {
+  const drawSkeleton = useCallback((ctx: CanvasRenderingContext2D, landmarks: PoseLandmark[], isFall: boolean, bedRegion?: { top: number; bottom: number; left: number; right: number } | null) => {
     const isAlert = isFall || emergencyOverrideRef.current;
     const width = ctx.canvas.width;
     const height = ctx.canvas.height;
     ctx.clearRect(0, 0, width, height);
     
-    // Dark medical-grade background
+    // Dark background
     ctx.fillStyle = '#0a0f1e';
     ctx.fillRect(0, 0, width, height);
     
-    // Subtle grid
+    // Grid
     ctx.strokeStyle = 'rgba(59,130,246,0.04)';
     ctx.lineWidth = 0.5;
     for (let x = 0; x < width; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
     for (let y = 0; y < height; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+
+    // Draw bed boundary if calibrated
+    if (bedRegion) {
+      ctx.strokeStyle = 'rgba(59,130,246,0.2)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      const bx = bedRegion.left * width, by = bedRegion.top * height;
+      const bw = (bedRegion.right - bedRegion.left) * width, bh = (bedRegion.bottom - bedRegion.top) * height;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.setLineDash([]);
+      // Label
+      ctx.fillStyle = 'rgba(59,130,246,0.3)';
+      ctx.font = '9px Orbitron, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('BED ZONE', bx + 4, by + 12);
+    }
 
     const pixelLandmarks = landmarks.map(lm => ({ x: lm.x * width, y: lm.y * height, z: lm.z, visibility: lm.visibility }));
     const color = isAlert ? [239, 68, 68] : [34, 197, 94];
@@ -155,35 +168,27 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Draw connections with glow
+    // Connections with glow
     POSE_CONNECTIONS.forEach(([s, e]) => {
       const start = pixelLandmarks[s], end = pixelLandmarks[e];
       if ((start.visibility || 0) < 0.4 || (end.visibility || 0) < 0.4) return;
-      
-      // Outer glow
       ctx.strokeStyle = `${glowStr}0.12)`;
       ctx.lineWidth = 10;
       ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
-      
-      // Inner line
       ctx.strokeStyle = `${glowStr}0.9)`;
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
     });
 
-    // Draw landmarks
+    // Landmarks
     pixelLandmarks.forEach((point, idx) => {
       if ((point.visibility || 0) < 0.4) return;
       const isMajor = [0, 11, 12, 23, 24, 13, 14, 25, 26].includes(idx);
       const r = isMajor ? 6 : 3.5;
-
-      // Glow ring
       ctx.beginPath();
       ctx.arc(point.x, point.y, r + 4, 0, 2 * Math.PI);
       ctx.fillStyle = `${glowStr}0.12)`;
       ctx.fill();
-
-      // Main dot
       ctx.beginPath();
       ctx.arc(point.x, point.y, r, 0, 2 * Math.PI);
       ctx.fillStyle = `rgb(${color.join(',')})`;
@@ -198,6 +203,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     ctx.font = '10px Orbitron, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(`LANDMARKS: ${landmarks.length}`, 10, 18);
+    ctx.fillText(isAlert ? '● ALERT' : '● NORMAL', 10, 30);
     
     if (isAlert) {
       ctx.fillStyle = 'rgba(239,68,68,0.95)';
@@ -236,12 +242,10 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       onPoseUpdateRef.current?.(result);
     } else {
       previousLandmarksRef.current = null;
-      // Only update "no person" state if it changed (prevents blinking)
       setCurrentPose(prev => {
         if (!prev.isPersonDetected) return prev;
         return { landmarks: null, isFallDetected: false, isPersonDetected: false, confidence: 0, movementScore: 0, torsoAngle: 0 };
       });
-      // Draw scanning screen only once (not every frame)
       const w = ctx.canvas.width, h = ctx.canvas.height;
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = '#0a0f1e';
@@ -262,9 +266,10 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     canvasRef.current = canvasElement;
     setIsLoading(true);
     setError(null);
+    // Reset emergency override on new session
+    emergencyOverrideRef.current = false;
 
     try {
-      // Create a dedicated pose instance per camera (no shared conflicts)
       const [pose, stream] = await Promise.all([
         createPoseInstance(),
         videoElement.srcObject
@@ -313,6 +318,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     videoRef.current = videoElement;
     canvasRef.current = canvasElement;
     setIsLoading(true);
+    emergencyOverrideRef.current = false;
     try {
       const pose = await createPoseInstance();
       poseRef.current = pose;
@@ -344,6 +350,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       poseRef.current = null;
     }
     previousLandmarksRef.current = null;
+    emergencyOverrideRef.current = false;
     setIsRunning(false);
   }, []);
 
