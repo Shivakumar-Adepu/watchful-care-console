@@ -275,7 +275,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
         videoElement.srcObject
           ? Promise.resolve(videoElement.srcObject as MediaStream)
           : navigator.mediaDevices.getUserMedia({
-              video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+              video: { facingMode: 'environment', width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 } },
               audio: false,
             }),
       ]);
