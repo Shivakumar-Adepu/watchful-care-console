@@ -275,7 +275,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
         videoElement.srcObject
           ? Promise.resolve(videoElement.srcObject as MediaStream)
           : navigator.mediaDevices.getUserMedia({
-              video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+              video: { facingMode: 'environment', width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 } },
               audio: false,
             }),
       ]);
@@ -295,8 +295,11 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       }
 
       let processing = false;
-      const processFrame = async () => {
-        if (poseRef.current && videoElement.readyState >= 2 && !processing) {
+      let lastFrameTime = 0;
+      const FRAME_INTERVAL = 66; // ~15fps – fast enough for detection, much lighter on CPU
+      const processFrame = async (timestamp: number) => {
+        if (timestamp - lastFrameTime >= FRAME_INTERVAL && poseRef.current && videoElement.readyState >= 2 && !processing) {
+          lastFrameTime = timestamp;
           processing = true;
           try { await poseRef.current.send({ image: videoElement }); } catch (e) { console.warn('Frame error:', e); }
           processing = false;
@@ -325,8 +328,11 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       pose.onResults(onResults);
 
       let processing = false;
-      const processFrame = async () => {
-        if (poseRef.current && videoElement.readyState >= 2 && !processing) {
+      let lastFrameTime = 0;
+      const FRAME_INTERVAL = 66;
+      const processFrame = async (timestamp: number) => {
+        if (timestamp - lastFrameTime >= FRAME_INTERVAL && poseRef.current && videoElement.readyState >= 2 && !processing) {
+          lastFrameTime = timestamp;
           processing = true;
           try { await poseRef.current.send({ image: videoElement }); } catch (e) { console.warn('Frame error:', e); }
           processing = false;
