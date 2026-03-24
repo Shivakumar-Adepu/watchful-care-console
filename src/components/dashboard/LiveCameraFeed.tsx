@@ -125,11 +125,13 @@ export function LiveCameraFeed({
     const result = analyze(pose);
     setAiResult(result);
     onAIResult?.(result);
+    // Update skeleton color: green (normal) → red (any emergency)
+    setEmergencyOverride?.(result.isEmergency);
     if (result.isEmergency && result.problems.includes('fall')) {
       onFallDetected?.();
       onStatusChange?.('fall');
     }
-  }, [analyze, onFallDetected, onStatusChange, onAIResult]);
+  }, [analyze, onFallDetected, onStatusChange, onAIResult, setEmergencyOverride]);
 
   const {
     isLoading, isRunning, error, currentPose, startCamera, stopCamera, setEmergencyOverride,
