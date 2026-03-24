@@ -60,6 +60,7 @@ function createPoseInstance(): Promise<PoseInstance> {
 
 export { POSE_CONNECTIONS };
 
+/* v2 - stable hook order */
 export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
   const { onFallDetected, onPoseUpdate, fallThreshold = 45 } = options;
 
