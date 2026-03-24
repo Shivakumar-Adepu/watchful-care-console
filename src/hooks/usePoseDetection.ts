@@ -79,6 +79,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
 
   const fallDetectedRef = useRef(false);
   const lastFallTimeRef = useRef(0);
+  const fpsRef = useRef({ frames: 0, lastTime: performance.now(), value: 0 });
   
   const onFallDetectedRef = useRef(onFallDetected);
   const onPoseUpdateRef = useRef(onPoseUpdate);
