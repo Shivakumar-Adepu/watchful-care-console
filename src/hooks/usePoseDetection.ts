@@ -126,7 +126,14 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     return isTorsoHorizontal && (isShouldersLow || isNoseLow || (isHipNearAnkles && isHeadBelowShoulders));
   }, [calculateTorsoAngle, fallThreshold]);
 
+  const emergencyOverrideRef = useRef(false);
+
+  const setEmergencyOverride = useCallback((val: boolean) => {
+    emergencyOverrideRef.current = val;
+  }, []);
+
   const drawSkeleton = useCallback((ctx: CanvasRenderingContext2D, landmarks: PoseLandmark[], isFall: boolean) => {
+    const isAlert = isFall || emergencyOverrideRef.current;
     const width = ctx.canvas.width;
     const height = ctx.canvas.height;
     ctx.clearRect(0, 0, width, height);
