@@ -153,7 +153,8 @@ export function LiveCameraFeed({
   }, [mobileConnected, remotePose, analyze, onAIResult]);
 
   const isLive = mobileConnected || isRunning;
-  const isEmergency = aiResult?.isEmergency || activePose.isFallDetected || currentStatus === 'fall';
+  // Only show emergency overlay when confidence is high enough to avoid false positives
+  const isEmergency = (aiResult?.isEmergency && (aiResult?.confidence ?? 0) > 0.7) || (activePose.isFallDetected && activePose.confidence > 0.7);
 
   const handleStartCamera = useCallback(async () => {
     if (!videoRef.current || !canvasRef.current) return;
