@@ -149,8 +149,8 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     for (let y = 0; y < height; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
 
     const pixelLandmarks = landmarks.map(lm => ({ x: lm.x * width, y: lm.y * height, z: lm.z, visibility: lm.visibility }));
-    const color = isFall ? [239, 68, 68] : [34, 197, 94];
-    const glowStr = isFall ? 'rgba(239,68,68,' : 'rgba(34,197,94,';
+    const color = isAlert ? [239, 68, 68] : [34, 197, 94];
+    const glowStr = isAlert ? 'rgba(239,68,68,' : 'rgba(34,197,94,';
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
