@@ -199,11 +199,11 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     ctx.textAlign = 'left';
     ctx.fillText(`LANDMARKS: ${landmarks.length}`, 10, 18);
     
-    if (isFall) {
+    if (isAlert) {
       ctx.fillStyle = 'rgba(239,68,68,0.95)';
       ctx.font = 'bold 14px Orbitron, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('⚠ FALL DETECTED', width / 2, 30);
+      ctx.fillText('⚠ ALERT DETECTED', width / 2, 30);
     }
   }, []);
 
