@@ -126,7 +126,14 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     return isTorsoHorizontal && (isShouldersLow || isNoseLow || (isHipNearAnkles && isHeadBelowShoulders));
   }, [calculateTorsoAngle, fallThreshold]);
 
+  const emergencyOverrideRef = useRef(false);
+
+  const setEmergencyOverride = useCallback((val: boolean) => {
+    emergencyOverrideRef.current = val;
+  }, []);
+
   const drawSkeleton = useCallback((ctx: CanvasRenderingContext2D, landmarks: PoseLandmark[], isFall: boolean) => {
+    const isAlert = isFall || emergencyOverrideRef.current;
     const width = ctx.canvas.width;
     const height = ctx.canvas.height;
     ctx.clearRect(0, 0, width, height);
@@ -142,8 +149,8 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     for (let y = 0; y < height; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
 
     const pixelLandmarks = landmarks.map(lm => ({ x: lm.x * width, y: lm.y * height, z: lm.z, visibility: lm.visibility }));
-    const color = isFall ? [239, 68, 68] : [34, 197, 94];
-    const glowStr = isFall ? 'rgba(239,68,68,' : 'rgba(34,197,94,';
+    const color = isAlert ? [239, 68, 68] : [34, 197, 94];
+    const glowStr = isAlert ? 'rgba(239,68,68,' : 'rgba(34,197,94,';
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -192,11 +199,11 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     ctx.textAlign = 'left';
     ctx.fillText(`LANDMARKS: ${landmarks.length}`, 10, 18);
     
-    if (isFall) {
+    if (isAlert) {
       ctx.fillStyle = 'rgba(239,68,68,0.95)';
       ctx.font = 'bold 14px Orbitron, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('⚠ FALL DETECTED', width / 2, 30);
+      ctx.fillText('⚠ ALERT DETECTED', width / 2, 30);
     }
   }, []);
 
@@ -344,5 +351,5 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
     return () => { stopCamera(); };
   }, [stopCamera]);
 
-  return { isLoading, isRunning, error, currentPose, startCamera, startWithVideoSource, stopCamera };
+  return { isLoading, isRunning, error, currentPose, startCamera, startWithVideoSource, stopCamera, setEmergencyOverride };
 }

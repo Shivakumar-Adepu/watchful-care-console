@@ -118,6 +118,7 @@ export function LiveCameraFeed({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const emergencyOverrideRef = useRef<((val: boolean) => void) | null>(null);
 
   const { analyze } = useAdvancedAIDetection();
 
@@ -125,6 +126,8 @@ export function LiveCameraFeed({
     const result = analyze(pose);
     setAiResult(result);
     onAIResult?.(result);
+    // Update skeleton color: green (normal) → red (any emergency)
+    emergencyOverrideRef.current?.(result.isEmergency);
     if (result.isEmergency && result.problems.includes('fall')) {
       onFallDetected?.();
       onStatusChange?.('fall');
@@ -132,12 +135,17 @@ export function LiveCameraFeed({
   }, [analyze, onFallDetected, onStatusChange, onAIResult]);
 
   const {
-    isLoading, isRunning, error, currentPose, startCamera, stopCamera,
+    isLoading, isRunning, error, currentPose, startCamera, stopCamera, setEmergencyOverride,
   } = usePoseDetection({
     onFallDetected: () => {},
     onPoseUpdate: handlePoseUpdate,
     fallThreshold: 50,
   });
+
+  // Keep ref in sync
+  useEffect(() => {
+    emergencyOverrideRef.current = setEmergencyOverride;
+  }, [setEmergencyOverride]);
 
   const activePose = mobileConnected ? (remotePose ?? {
     landmarks: null, isFallDetected: false, isPersonDetected: false,
