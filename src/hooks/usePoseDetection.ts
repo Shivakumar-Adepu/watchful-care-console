@@ -199,12 +199,23 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
       ctx.stroke();
     });
 
+    // FPS counter
+    const fps = fpsRef.current;
+    fps.frames++;
+    const now = performance.now();
+    if (now - fps.lastTime >= 1000) {
+      fps.value = fps.frames;
+      fps.frames = 0;
+      fps.lastTime = now;
+    }
+
     // HUD
     ctx.fillStyle = 'rgba(148,163,184,0.5)';
     ctx.font = '10px Orbitron, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(`LANDMARKS: ${landmarks.length}`, 10, 18);
     ctx.fillText(isAlert ? '● ALERT' : '● NORMAL', 10, 30);
+    ctx.fillText(`FPS: ${fps.value}`, 10, 42);
     
     if (isAlert) {
       ctx.fillStyle = 'rgba(239,68,68,0.95)';
