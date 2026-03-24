@@ -183,8 +183,9 @@ export function useAdvancedAIDetection() {
 
     let breathingScore = 0;
     let estimatedRespiratoryRate = 16;
-    if (chestYHistory.current.length > 30) {
-      const recent = chestYHistory.current.slice(-60);
+    // Need a much longer window (60+ frames) to reliably estimate breathing
+    if (chestYHistory.current.length > 60) {
+      const recent = chestYHistory.current.slice(-90);
       const mean = recent.reduce((s, v) => s + v, 0) / recent.length;
       let crossings = 0;
       for (let i = 1; i < recent.length; i++) {
@@ -194,13 +195,15 @@ export function useAdvancedAIDetection() {
       const windowSeconds = recent.length / 30;
       estimatedRespiratoryRate = Math.round((breathsInWindow / windowSeconds) * 60);
       
-      if (estimatedRespiratoryRate < 10 || estimatedRespiratoryRate > 25) {
+      // Only flag extreme values as dangerous
+      if (estimatedRespiratoryRate < 6 || estimatedRespiratoryRate > 35) {
         breathingScore = 0.8;
         problems.push('labored_breathing');
       }
       
       const amplitude = Math.max(...recent) - Math.min(...recent);
-      if (amplitude < 0.002) {
+      // Very low threshold — only if chest is absolutely still for extended period
+      if (amplitude < 0.001 && recent.length >= 60) {
         breathingScore = Math.max(breathingScore, 0.7);
         if (!problems.includes('labored_breathing')) problems.push('labored_breathing');
       }
