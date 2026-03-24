@@ -68,7 +68,6 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
   const poseRef = useRef<PoseInstance | null>(null);
   const rafRef = useRef<number | null>(null);
   const previousLandmarksRef = useRef<PoseLandmark[] | null>(null);
-  const fpsRef = useRef({ frames: 0, lastTime: performance.now(), value: 0 });
 
   const [isLoading, setIsLoading] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
@@ -80,6 +79,7 @@ export function usePoseDetection(options: UsePoseDetectionOptions = {}) {
 
   const fallDetectedRef = useRef(false);
   const lastFallTimeRef = useRef(0);
+  const fpsRef = useRef({ frames: 0, lastTime: performance.now(), value: 0 });
   
   const onFallDetectedRef = useRef(onFallDetected);
   const onPoseUpdateRef = useRef(onPoseUpdate);
