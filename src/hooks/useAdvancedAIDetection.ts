@@ -147,6 +147,7 @@ export function useAdvancedAIDetection() {
     details.fallFrames = fallConfirmedFrames.current;
 
     // === 2. SEIZURE DETECTION ===
+    // Requires sustained rapid oscillation of wrists — normal gestures won't trigger
     let seizureScore = 0;
     if (prevLandmarks.current) {
       const wristDelta = (
@@ -158,8 +159,8 @@ export function useAdvancedAIDetection() {
       wristDeltaHistory.current.push(wristDelta);
       if (wristDeltaHistory.current.length > 60) wristDeltaHistory.current.shift();
 
-      if (wristDeltaHistory.current.length > 20) {
-        const recent = wristDeltaHistory.current.slice(-20);
+      if (wristDeltaHistory.current.length > 30) {
+        const recent = wristDeltaHistory.current.slice(-30);
         let directionChanges = 0;
         for (let i = 2; i < recent.length; i++) {
           const d1 = recent[i] - recent[i-1];
@@ -167,10 +168,12 @@ export function useAdvancedAIDetection() {
           if (d1 * d2 < 0) directionChanges++;
         }
         const avgAmplitude = recent.reduce((s, v) => s + v, 0) / recent.length;
-        seizureScore = Math.min((directionChanges / 18) * (avgAmplitude * 30), 1);
+        // Much stricter: need both high frequency oscillation AND large amplitude
+        seizureScore = Math.min((directionChanges / 25) * (avgAmplitude * 20), 1);
       }
     }
-    if (seizureScore > 0.8) problems.push('seizure');
+    // Very high threshold — only true seizure-like tremors
+    if (seizureScore > 0.9) problems.push('seizure');
     details.seizureTremor = seizureScore.toFixed(2);
 
     // === 3. RESPIRATORY ANALYSIS ===
@@ -180,8 +183,9 @@ export function useAdvancedAIDetection() {
 
     let breathingScore = 0;
     let estimatedRespiratoryRate = 16;
-    if (chestYHistory.current.length > 30) {
-      const recent = chestYHistory.current.slice(-60);
+    // Need a much longer window (60+ frames) to reliably estimate breathing
+    if (chestYHistory.current.length > 60) {
+      const recent = chestYHistory.current.slice(-90);
       const mean = recent.reduce((s, v) => s + v, 0) / recent.length;
       let crossings = 0;
       for (let i = 1; i < recent.length; i++) {
@@ -191,13 +195,15 @@ export function useAdvancedAIDetection() {
       const windowSeconds = recent.length / 30;
       estimatedRespiratoryRate = Math.round((breathsInWindow / windowSeconds) * 60);
       
-      if (estimatedRespiratoryRate < 10 || estimatedRespiratoryRate > 25) {
+      // Only flag extreme values as dangerous
+      if (estimatedRespiratoryRate < 6 || estimatedRespiratoryRate > 35) {
         breathingScore = 0.8;
         problems.push('labored_breathing');
       }
       
       const amplitude = Math.max(...recent) - Math.min(...recent);
-      if (amplitude < 0.002) {
+      // Very low threshold — only if chest is absolutely still for extended period
+      if (amplitude < 0.001 && recent.length >= 60) {
         breathingScore = Math.max(breathingScore, 0.7);
         if (!problems.includes('labored_breathing')) problems.push('labored_breathing');
       }
@@ -218,8 +224,8 @@ export function useAdvancedAIDetection() {
         const recent = headDeltaHistory.current.slice(-30);
         const avgMovement = recent.reduce((s, v) => s + v, 0) / recent.length;
         const variance = recent.reduce((s, v) => s + Math.pow(v - avgMovement, 2), 0) / recent.length;
-        deliriumScore = Math.min(variance * 5000, 1);
-        if (deliriumScore > 0.6) problems.push('delirium');
+        deliriumScore = Math.min(variance * 3000, 1);
+        if (deliriumScore > 0.85) problems.push('delirium');
       }
     }
 

@@ -41,10 +41,10 @@ const Index = () => {
   const lastAlertTimeRef = useRef<number>(0);
 
   const handleAIResult = useCallback((result: AdvancedDetectionResult) => {
-    if (result.isEmergency && result.problems.length > 0) {
+    if (result.isEmergency && result.problems.length > 0 && result.confidence > 0.7) {
       const now = Date.now();
-      // Throttle: only create alerts every 15 seconds
-      if (now - lastAlertTimeRef.current < 15000) return;
+      // Throttle: only create alerts every 30 seconds
+      if (now - lastAlertTimeRef.current < 30000) return;
       lastAlertTimeRef.current = now;
       
       const alertType = result.problems.includes('fall') ? 'Fall' as const :
